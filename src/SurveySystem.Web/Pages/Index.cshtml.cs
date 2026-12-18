@@ -5,12 +5,13 @@ using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Pages;
 
-public class IndexModel(SurveyService survey, LookupService lookups) : PageModel
+public class IndexModel(SurveyService survey, LookupService lookups, ILogger<IndexModel> logger) : PageModel
 {
     [BindProperty] public SurveyInput Input { get; set; } = new();
     public Lookups Data { get; private set; } = null!;
     public IReadOnlyDictionary<string, string> Errors { get; private set; } = new Dictionary<string, string>();
     public bool MinorBlocked { get; private set; }
+    public bool Unavailable { get; private set; }
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -20,7 +21,22 @@ public class IndexModel(SurveyService survey, LookupService lookups) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var result = await survey.SubmitAsync(Input, Loc.CurrentCulture, ct);
+        SubmitResult result;
+        try
+        {
+            result = await survey.SubmitAsync(Input, Loc.CurrentCulture, ct);
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or TimeoutException or InvalidOperationException { Source: "Microsoft.Data.SqlClient" })
+        {
+            // Database outage drill: answer 503 with the form still filled in instead of a generic error page.
+            // The idempotency token is kept, so if the write did commit and only the reply was lost, the retry is a no-op.
+            logger.LogError(ex, "Survey submit failed: database unavailable");
+            Unavailable = true;
+            Data = await lookups.GetAsync(ct); // served from memory cache during the outage
+            Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            Response.Headers.RetryAfter = "10";
+            return Page();
+        }
         if (result.Outcome is SubmitOutcome.Created or SubmitOutcome.Replayed)
             return RedirectToPage("/Thanks"); // Post/Redirect/Get: refresh can't re-post
 

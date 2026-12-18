@@ -71,17 +71,18 @@ public sealed class ResponsesRepository(Db db, IMemoryCache cache, IOptions<Cach
               JOIN dbo.Ages a      ON a.AgeID = r.AgeID
               JOIN dbo.Countries c ON c.CountryID = r.CountryID
              ORDER BY p.SubmissionDate DESC, p.ResponseID DESC;
-
-            SELECT COUNT(*) FROM dbo.SurveyResponses r {filter};
             """;
         await using var c = await db.OpenAsync(ct);
         var p = new DynamicParameters();
         if (like is not null) p.Add("like", like, System.Data.DbType.String, size: 210); // fixed size → one cached plan for every term
         p.Add("skip", (page - 1) * PageSize);
         p.Add("take", PageSize);
-        using var grid = await c.QueryMultipleAsync(new CommandDefinition(sql, p, commandTimeout: AdminCommandTimeoutSeconds, cancellationToken: ct));
-        var rows = (await grid.ReadAsync<ResponseRow>()).ToList();
-        var total = await grid.ReadSingleAsync<int>();
+        var rows = (await c.QueryAsync<ResponseRow>(new CommandDefinition(sql, p, commandTimeout: AdminCommandTimeoutSeconds, cancellationToken: ct))).ToList();
+        // A short first page is the whole result: skip the counting scan (most searches are selective).
+        var total = page == 1 && rows.Count < PageSize
+            ? rows.Count
+            : await c.ExecuteScalarAsync<int>(new CommandDefinition(
+                $"SELECT COUNT(*) FROM dbo.SurveyResponses r {filter};", p, commandTimeout: AdminCommandTimeoutSeconds, cancellationToken: ct));
         return new PagedResult<ResponseRow>(rows, total, page, PageSize);
     }
 

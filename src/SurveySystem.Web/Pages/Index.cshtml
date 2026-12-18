@@ -14,7 +14,17 @@
     <p class="lead">@L["Survey.Lead"]</p>
 </section>
 
-@if (Model.MinorBlocked)
+@if (Model.Unavailable)
+{
+    <div class="notice notice-warning" role="alert" tabindex="-1" data-autofocus>
+        <partial name="_Icon" model="@("alert")" />
+        <div>
+            <p class="notice-title">@L["Survey.Unavailable.Title"]</p>
+            <p>@L["Survey.Unavailable.Body"]</p>
+        </div>
+    </div>
+}
+else if (Model.MinorBlocked)
 {
     <div class="notice notice-info" role="status" tabindex="-1" data-autofocus>
         <partial name="_Icon" model="@("info")" />

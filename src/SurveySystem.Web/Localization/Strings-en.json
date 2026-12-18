@@ -229,6 +229,8 @@
  "Survey.Submitting": "Submitting…",
  "Survey.TimeNote": "We'll send one confirmation e-mail. No marketing.",
  "Survey.Title": "Tell us about your skills",
+ "Survey.Unavailable.Body": "Nothing is lost: everything you entered is still below. Please try again in a moment. If you already pressed Submit twice, don't worry, you'll only be counted once.",
+ "Survey.Unavailable.Title": "We couldn't save your answers just now",
  "Thanks.Body": "We've recorded your answers. You don't need to do anything else.",
  "Thanks.Email": "A confirmation e-mail is on its way. It may take a few minutes.",
  "Thanks.Next": "How we handle your data",

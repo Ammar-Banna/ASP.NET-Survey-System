@@ -20,6 +20,8 @@ S = {
 "Survey.Section.Skills": ("Skills", "المهارات"),
 "Survey.Progress": ("{0} of {1} required answered", "{0} من {1} من الحقول المطلوبة"),
 "Survey.ErrorSummary": ("Please fix {0} thing(s) before submitting:", "يرجى إصلاح {0} من الملاحظات قبل الإرسال:"),
+"Survey.Unavailable.Title": ("We couldn't save your answers just now", "تعذّر حفظ إجاباتك الآن"),
+"Survey.Unavailable.Body": ("Nothing is lost: everything you entered is still below. Please try again in a moment. If you already pressed Submit twice, don't worry, you'll only be counted once.", "لم يضِع شيء: كل ما أدخلته ما زال موجوداً بالأسفل. حاول مرة أخرى بعد لحظات. وإن ضغطت «إرسال» أكثر من مرة فلا تقلق، ستُحتسب مشاركتك مرة واحدة فقط."),
 "Survey.Minor.Title": ("Thanks for your interest", "شكراً لاهتمامك"),
 "Survey.Minor.Body": ("This survey is only for people aged 18 or over, so we haven't saved anything you entered.", "هذا الاستبيان مخصص لمن هم في سن 18 عاماً فأكثر، لذلك لم نحفظ أي شيء مما أدخلته."),
 "Survey.Minor.Inline": ("This survey is for people aged 18 or over. If you're under 18, we won't store your answers.", "هذا الاستبيان لمن هم في سن 18 فأكثر. إن كان عمرك أقل من 18 فلن نحفظ إجاباتك."),

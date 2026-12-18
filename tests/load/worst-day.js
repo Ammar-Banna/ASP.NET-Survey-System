@@ -15,6 +15,7 @@ const HOLD = __ENV.HOLD || "60s";
 const raceAttempts = new Counter("race_forms");
 
 export const options = {
+  noCookiesReset: true, // keep each admin VU signed in across iterations (k6 clears the jar per iteration by default)
   scenarios: {
     submit_spike: { executor: "ramping-arrival-rate", exec: "submit", startRate: 2, timeUnit: "1s", preAllocatedVUs: 100, maxVUs: 800,
                     stages: [{ target: PEAK, duration: "10s" }, { target: PEAK, duration: HOLD }, { target: 2, duration: "10s" }] },

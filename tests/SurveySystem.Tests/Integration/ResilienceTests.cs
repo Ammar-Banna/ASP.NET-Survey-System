@@ -197,3 +197,44 @@ public class MetricsTokenTests(SqlServerFixture sql) : IntegrationBase(sql)
         Assert.DoesNotContain("@example.com", body);
     }
 }
+
+public class DatabaseOutageTests(SqlServerFixture sql) : IntegrationBase(sql)
+{
+    [Fact]
+    public async Task Submit_during_db_outage_returns_503_with_answers_kept_then_recovers_without_restart()
+    {
+        var client = App.Browser();
+        var (html, af) = await Html.GetFormAsync(client, "/");          // warms the lookup cache
+        var token = Html.SubmissionToken(html);
+        var name = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(App.ConnectionString).InitialCatalog;
+        async Task SetDb(string state)
+        {
+            await using var c = new Microsoft.Data.SqlClient.SqlConnection(Sql.ServerConnectionString);
+            await c.ExecuteAsync($"ALTER DATABASE [{name}] SET {state} WITH ROLLBACK IMMEDIATE");
+        }
+        var form = new[]
+        {
+            ("__RequestVerificationToken", af), ("Input.SubmissionToken", token), ("Input.Email", "outage@example.com"),
+            ("Input.FullName", "Outage Person"), ("Input.AgeId", "3"), ("Input.GenderId", "1"), ("Input.CountryId", "1"), ("Input.Consent", "true"),
+        };
+
+        await SetDb("OFFLINE");
+        try
+        {
+            var down = await client.PostAsync("/", Html.Form(form));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, down.StatusCode);
+            Assert.True(down.Headers.Contains("Retry-After"));
+            var body = await down.Content.ReadAsStringAsync();
+            Assert.Contains("couldn", body);                               // the friendly "couldn't save" notice
+            Assert.Contains("value=\"outage@example.com\"", body);        // answers kept
+            Assert.Contains(token, body);                                  // same idempotency key → safe retry
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/About")).StatusCode); // rest of the site still up
+        }
+        finally { await SetDb("ONLINE"); }
+
+        Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
+        var up = await client.PostAsync("/", Html.Form(form));
+        Assert.Equal(HttpStatusCode.Redirect, up.StatusCode);
+        Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses WHERE Email = 'outage@example.com'"));
+    }
+}

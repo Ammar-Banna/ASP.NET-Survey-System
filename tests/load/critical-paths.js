@@ -1,6 +1,6 @@
 // Critical paths under realistic concurrency, one scenario at a time:
 //   SCENARIO=submit     public survey submit (GET form + POST), open-model arrival rate
-//   SCENARIO=dashboard  logged-in admins loading the dashboard and live-searching
+//   SCENARIO=dashboard  VUS signed-in admins loading the dashboard and live-searching back-to-back
 //   SCENARIO=login      admins signing in (PBKDF2 is deliberately expensive)
 import http from "k6/http";
 import { check, sleep } from "k6";
@@ -13,11 +13,15 @@ const DURATION = __ENV.DURATION || "60s";
 const scenarios = {
   submit: { executor: "ramping-arrival-rate", exec: "submit", startRate: 1, timeUnit: "1s", preAllocatedVUs: 50, maxVUs: 400,
             stages: [{ target: RATE, duration: "15s" }, { target: RATE, duration: DURATION }, { target: 0, duration: "5s" }] },
-  dashboard: { executor: "constant-arrival-rate", exec: "dashboard", rate: RATE, timeUnit: "1s", duration: DURATION, preAllocatedVUs: 30, maxVUs: 300 },
+  // Closed model: a fixed pool of signed-in admins hammering the dashboard with no think time.
+  // (An open model keeps adding VUs under latency, and every new VU pays a PBKDF2 login: that measures
+  // login CPU, not the dashboard. Real deployments have a handful of admins.)
+  dashboard: { executor: "constant-vus", exec: "dashboard", vus: Number(__ENV.VUS || 10), duration: DURATION },
   login: { executor: "constant-arrival-rate", exec: "loginOnly", rate: RATE, timeUnit: "1s", duration: DURATION, preAllocatedVUs: 20, maxVUs: 200 },
 };
 
 export const options = {
+  noCookiesReset: true, // keep each admin VU signed in across iterations (k6 clears the jar per iteration by default)
   scenarios: { [SCENARIO]: scenarios[SCENARIO] },
   thresholds: {
     http_req_failed: ["rate<0.01"],
