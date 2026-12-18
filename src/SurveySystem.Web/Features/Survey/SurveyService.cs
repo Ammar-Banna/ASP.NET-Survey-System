@@ -106,7 +106,9 @@ public sealed class SurveyService(Db db, LookupService lookups, IOptions<SurveyO
         }
         catch (SqlException ex) when (Db.IsUniqueViolation(ex, out var index))
         {
-            if (index == "UX_SurveyResponses_SubmissionToken")
+            // A replay violates BOTH unique indexes and SQL Server may report the e-mail one first,
+            // so decide by the token: if a row with this token exists, this is the same submission again.
+            if (index == "UX_SurveyResponses_SubmissionToken" || await TokenExistsAsync(value.Token, ct))
             {
                 // Same form posted again (double click / refresh / client retry): idempotent success, no second row.
                 metrics.Submission("replayed");
@@ -119,6 +121,13 @@ public sealed class SurveyService(Db db, LookupService lookups, IOptions<SurveyO
         {
             metrics.SubmitDuration(sw.Elapsed.TotalMilliseconds);
         }
+    }
+
+    private async Task<bool> TokenExistsAsync(Guid token, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM dbo.SurveyResponses WHERE SubmissionToken = @token", new { token }, cancellationToken: ct)) > 0;
     }
 }
 
