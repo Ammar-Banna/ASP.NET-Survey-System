@@ -3,6 +3,7 @@
 // Rules (from the design brief): primary = HSB(h, 55, 89); text = HSB(h, 89, 55)
 // (saturation/brightness swapped); background = HSB(h, 5, 100); accent = hue + 144deg.
 const hue = Number(process.argv[2] ?? 222);
+if (!Number.isFinite(hue) || hue < 0 || hue >= 360) { console.error(`hue must be a number in [0, 360), got "${process.argv[2]}"`); process.exit(2); }
 
 function hsbToRgb(h, s, b) {
   s /= 100; b /= 100;

@@ -1,0 +1,90 @@
+# Prometheus alerting rules for the survey system. Scrape /metrics on every instance with
+# "Authorization: Bearer <Security:MetricsToken>" (see deploy/prometheus.yml).
+# Thresholds come from the load test (docs/LOAD-TEST-REPORT.md): normal p95 is < 100 ms.
+groups:
+  - name: survey-system.availability
+    rules:
+      - alert: InstanceDown
+        expr: up{job="survey-system"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "Survey instance {{ $labels.instance }} is not answering scrapes"
+          runbook: "docs/OPERATIONS.md#instance-down"
+
+      - alert: AllInstancesDown
+        expr: sum(up{job="survey-system"}) == 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "No survey instance is up: the site is down"
+          runbook: "docs/OPERATIONS.md#instance-down"
+
+      - alert: HighServerErrorRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{job="survey-system",http_response_status_code=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_request_duration_seconds_count{job="survey-system"}[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "More than 1% of requests fail with 5xx"
+          runbook: "docs/OPERATIONS.md#5xx-or-slow"
+
+      - alert: SlowPages
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="survey-system",http_route!~"/health.*|/metrics"}[5m]))) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "p95 page latency above 1 s for 10 minutes (normal: < 0.1 s)"
+          runbook: "docs/OPERATIONS.md#5xx-or-slow"
+
+      - alert: SubmitFailures
+        expr: sum(increase(survey_submissions_total{result="unavailable"}[15m])) > 0
+        for: 0m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Survey submissions are failing (database unavailable); people see the keep-your-answers page"
+          runbook: "docs/OPERATIONS.md#database-outage"
+
+  - name: survey-system.email
+    rules:
+      - alert: OutboxDeadLetters
+        expr: max(outbox_dead{job="survey-system"}) > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} confirmation e-mails gave up after all retries"
+          description: "Fix the provider/credentials, then Admin → E-mail delivery → Retry."
+          runbook: "docs/OPERATIONS.md#email-dead-letters"
+
+      - alert: OutboxBacklog
+        expr: max(outbox_pending{job="survey-system"}) > 200
+        for: 30m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} e-mails waiting for 30 min (provider down, breaker open, or daily cap hit)"
+          runbook: "docs/OPERATIONS.md#email-dead-letters"
+
+      - alert: EmailDailyCapReached
+        expr: sum(increase(outbox_messages_total{result="capped"}[1h])) > 0
+        labels: { severity: info }
+        annotations:
+          summary: "Daily e-mail cap reached: sending paused until UTC midnight (cost guard working as designed)"
+          runbook: "docs/OPERATIONS.md#cost-caps"
+
+  - name: survey-system.security
+    rules:
+      - alert: LoginFailureSpike
+        expr: sum(increase(admin_login_attempts_total{result=~"failed|locked"}[15m])) > 30
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} failed/locked admin logins in 15 min: possible credential stuffing"
+          runbook: "docs/SECURITY.md#admin-authentication"
+
+      - alert: RateLimitingActive
+        expr: sum(increase(http_rate_limited_total[15m])) > 100
+        labels: { severity: info }
+        annotations:
+          summary: "Rate limiter rejected {{ $value }} requests in 15 min (abuse or a mis-set proxy)"
+          runbook: "docs/OPERATIONS.md#rate-limits"

@@ -20,7 +20,7 @@
     <a class="btn btn-secondary" href="/Admin/Export" download><partial name="_Icon" model="@("download")" /><span>@L["Dash.Export"]</span></a>
 </header>
 
-<section class="stat-grid" aria-label="@L["Dash.Stats"]">
+<section class="stat-grid" aria-label="@L["Dash.Stats"]" tabindex="0">@* focusable: on phones this row scrolls sideways (arrow keys must reach it) *@
     <article class="stat card">
         <h2 class="stat-label">@L["Stat.Total"]</h2>
         <p class="stat-value tabular" title="@Formatting.Exact(s.Total)" data-count="@s.Total">@Formatting.Compact(s.Total)</p>

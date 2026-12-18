@@ -13,7 +13,7 @@
         <form method="post" asp-page-handler="Retry"><button class="btn btn-primary" type="submit"><partial name="_Icon" model="@("refresh")" /><span>@L["Outbox.RetryAll", s.Dead]</span></button></form>
     }
 </header>
-<section class="stat-grid three" aria-label="@L["Outbox.Title"]">
+<section class="stat-grid three" aria-label="@L["Outbox.Title"]" tabindex="0">
     <article class="stat card"><h2 class="stat-label">@L["Outbox.Pending"]</h2><p class="stat-value tabular" data-count="@s.Pending">@Formatting.Compact(s.Pending)</p></article>
     <article class="stat card"><h2 class="stat-label">@L["Outbox.SentToday"]</h2><p class="stat-value tabular" data-count="@s.SentToday">@Formatting.Compact(s.SentToday)</p></article>
     <article class="stat card @(s.Dead > 0 ? "stat-alert" : "")"><h2 class="stat-label">@L["Outbox.Dead"]</h2><p class="stat-value tabular" data-count="@s.Dead">@Formatting.Compact(s.Dead)</p>

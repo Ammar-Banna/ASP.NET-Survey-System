@@ -5,7 +5,7 @@ using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Pages;
 
-public class IndexModel(SurveyService survey, LookupService lookups, ILogger<IndexModel> logger) : PageModel
+public class IndexModel(SurveyService survey, LookupService lookups, SurveySystem.Web.Infrastructure.AppMetrics metrics, ILogger<IndexModel> logger) : PageModel
 {
     [BindProperty] public SurveyInput Input { get; set; } = new();
     public Lookups Data { get; private set; } = null!;
@@ -31,6 +31,7 @@ public class IndexModel(SurveyService survey, LookupService lookups, ILogger<Ind
             // Database outage drill: answer 503 with the form still filled in instead of a generic error page.
             // The idempotency token is kept, so if the write did commit and only the reply was lost, the retry is a no-op.
             logger.LogError(ex, "Survey submit failed: database unavailable");
+            metrics.Submission("unavailable");
             Unavailable = true;
             Data = await lookups.GetAsync(ct); // served from memory cache during the outage
             Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
