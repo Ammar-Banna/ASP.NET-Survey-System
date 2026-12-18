@@ -1,0 +1,69 @@
+namespace SurveySystem.Web.Infrastructure;
+
+public sealed class SurveyOptions
+{
+    public string ConsentVersion { get; set; } = "2026-12";
+    /// <summary>Responses older than this are deleted by the retention worker. 0 disables.</summary>
+    public int RetentionDays { get; set; } = 730;
+    /// <summary>Absolute public URL used in e-mails (never derived from the Host header).</summary>
+    public string PublicBaseUrl { get; set; } = "http://localhost:5000";
+}
+
+public sealed class CachingOptions
+{
+    public bool Enabled { get; set; } = true;
+    public int LookupTtlSeconds { get; set; } = 600;
+    /// <summary>Dashboard aggregates are recomputed at most this often per instance and culture.</summary>
+    public int StatsTtlSeconds { get; set; } = 30;
+}
+
+public sealed class RateLimitingOptions
+{
+    public bool Enabled { get; set; } = true;
+    public int GeneralPerMinute { get; set; } = 300;
+    public int SubmitPerHour { get; set; } = 10;
+    public int LoginPer15Minutes { get; set; } = 10;
+}
+
+public sealed class SecurityOptions
+{
+    /// <summary>"Always" in production. "SameAsRequest" only for local http setups.</summary>
+    public string CookieSecure { get; set; } = "Always";
+    public int MaxFailedLogins { get; set; } = 5;
+    public int LockoutMinutes { get; set; } = 15;
+    public string[] KnownProxies { get; set; } = [];
+    public string[] KnownNetworks { get; set; } = [];
+    public string? MetricsToken { get; set; }
+}
+
+public sealed class EmailOptions
+{
+    /// <summary>Log | File | Smtp</summary>
+    public string Provider { get; set; } = "Log";
+    public string FromAddress { get; set; } = "no-reply@example.com";
+    public string FromName { get; set; } = "Survey System";
+    public string SenderPostalAddress { get; set; } = "";
+    public string FileDirectory { get; set; } = "mail-drop";
+    public int DailyCap { get; set; } = 500;
+    public SmtpOptions Smtp { get; set; } = new();
+}
+
+public sealed class SmtpOptions
+{
+    public string Host { get; set; } = "";
+    public int Port { get; set; } = 587;
+    public string? UserName { get; set; }
+    public string? Password { get; set; }
+    public bool UseStartTls { get; set; } = true;
+    public int TimeoutSeconds { get; set; } = 10;
+}
+
+public sealed class OutboxOptions
+{
+    public bool Enabled { get; set; } = true;
+    public int PollSeconds { get; set; } = 5;
+    public int BatchSize { get; set; } = 20;
+    public int MaxAttempts { get; set; } = 5;
+    public int BaseBackoffSeconds { get; set; } = 30;
+    public int LeaseSeconds { get; set; } = 120;
+}

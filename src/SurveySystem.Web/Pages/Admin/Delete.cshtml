@@ -1,0 +1,27 @@
+@page "{id:int}"
+@model SurveySystem.Web.Pages.Admin.DeleteModel
+@{
+    ViewData["Title"] = L["Delete.Title"];
+    ViewData["NoIndex"] = true;
+    var d = Model.Detail!;
+}
+<partial name="_AdminNav" />
+<section class="narrow card danger-zone" aria-labelledby="del-title">
+    <a class="back-link" href="/Admin" data-back><partial name="_Icon" model="@("chevron")" /><span>@L["Action.Back"]</span></a>
+    <h1 id="del-title">@L["Delete.Title"]</h1>
+    <dl class="summary-list">
+        <div><dt>@L["Col.Name"]</dt><dd>@d.FullName</dd></div>
+        <div><dt>@L["Col.Email"]</dt><dd>@d.Email</dd></div>
+        <div><dt>@L["Col.Date"]</dt><dd class="tabular">@Formatting.DateTime(d.SubmissionDate)</dd></div>
+    </dl>
+    <div class="notice notice-danger"><partial name="_Icon" model="@("alert")" /><p>@L["Delete.Warning"]</p></div>
+    <form method="post" class="form-actions">
+        <a class="btn btn-secondary" href="/Admin" data-back>@L["Action.KeepIt"]</a>
+        <button type="submit" class="btn btn-danger hold-button" data-hold-to-confirm="1200" aria-describedby="hold-hint">
+            <span class="hold-fill" aria-hidden="true"></span>
+            <partial name="_Icon" model="@("trash")" />
+            <span class="btn-label">@L["Delete.Hold"]</span>
+        </button>
+    </form>
+    <p class="hint" id="hold-hint">@L["Delete.HoldHint"]</p>
+</section>

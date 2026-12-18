@@ -1,0 +1,17 @@
+@{ var path = Context.Request.Path.Value ?? ""; string Cur(string p) => path.Equals(p, StringComparison.OrdinalIgnoreCase) ? "page" : "false"; }
+<div class="admin-bar">
+    <nav class="admin-tabs" aria-label="@L["Admin.Nav"]" data-tabs>
+        <a href="/Admin" aria-current="@Cur("/Admin")"><partial name="_Icon" model="@("users")" /><span>@L["Admin.Responses"]</span></a>
+        <a href="/Admin/Outbox" aria-current="@Cur("/Admin/Outbox")"><partial name="_Icon" model="@("mail")" /><span>@L["Admin.Outbox"]</span></a>
+        <a href="/Admin/Security" aria-current="@Cur("/Admin/Security")"><partial name="_Icon" model="@("shield")" /><span>@L["Admin.Security"]</span></a>
+        <span class="tab-indicator" aria-hidden="true"></span>
+    </nav>
+    <form method="post" action="/Admin/Logout" class="logout-form" asp-antiforgery="true">
+        <span class="muted small">@User.Identity?.Name</span>
+        <button type="submit" class="btn btn-ghost btn-sm"><partial name="_Icon" model="@("logout")" /><span>@L["Admin.Logout"]</span></button>
+    </form>
+</div>
+@if (TempData["Flash"] is string flash)
+{
+    <div class="toast" role="status" data-toast><partial name="_Icon" model="@("check-circle")" /><span>@L[flash]</span></div>
+}

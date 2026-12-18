@@ -1,0 +1,67 @@
+@{
+    var culture = Loc.CurrentCulture;
+    var other = culture == "ar" ? "en" : "ar";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var isAdmin = User.Identity?.IsAuthenticated == true;
+    var path = Context.Request.Path.Value ?? "/";
+    string Current(string p) => (p == "/" ? path is "/" or "/Index" or "/Thanks" : path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? "page" : "false";
+}
+<!DOCTYPE html>
+<html lang="@culture" dir="@(Loc.IsRtl ? "rtl" : "ltr")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@(ViewData["Title"] is string t ? t + " · " : "")@L["App.Name"]</title>
+    <meta name="description" content="@L["App.Description"]" />
+    <meta name="theme-color" content="#284b9e" />
+    @if (ViewData["NoIndex"] is true) { <meta name="robots" content="noindex, nofollow" /> }
+    @if (culture == "ar") { <link rel="preload" href="~/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin /> }
+    else { <link rel="preload" href="~/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin /> }
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+</head>
+<body class="@(ViewData["BodyClass"] ?? "")">
+    <partial name="_IconSprite" />
+    <a class="skip-link" href="#main">@L["Nav.Skip"]</a>
+    <header class="site-header">
+        <div class="wrap header-inner">
+            <a class="brand" href="/">
+                <partial name="_Icon" model="@("logo")" />
+                <span>@L["App.Name"]</span>
+            </a>
+            <nav class="site-nav" aria-label="@L["Nav.Label"]">
+                <a href="/" aria-current="@Current("/")">@L["Nav.Survey"]</a>
+                <a href="/About" aria-current="@Current("/About")">@L["Nav.About"]</a>
+                <a href="/Privacy" aria-current="@Current("/Privacy")">@L["Nav.Privacy"]</a>
+                <a href="/Admin" aria-current="@Current("/Admin")">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a>
+            </nav>
+            <form method="post" action="/culture" class="lang-switch" asp-antiforgery="true">
+                <input type="hidden" name="culture" value="@other" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button type="submit" class="btn btn-ghost btn-sm" lang="@other">
+                    <partial name="_Icon" model="@("globe")" />
+                    <span>@(other == "ar" ? "العربية" : "English")</span>
+                </button>
+            </form>
+        </div>
+    </header>
+
+    <div class="offline-banner" role="status" aria-live="polite" hidden>
+        <partial name="_Icon" model="@("wifi-off")" />
+        <span>@L["Offline.Message"]</span>
+    </div>
+
+    <main id="main" class="wrap" tabindex="-1">
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="wrap footer-inner">
+            <p>© @DateTime.UtcNow.Year @L["App.Name"]</p>
+            <p><a href="/Privacy">@L["Nav.Privacy"]</a> · <a href="/About">@L["Nav.About"]</a></p>
+        </div>
+    </footer>
+    <script src="~/js/site.js" asp-append-version="true" defer></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

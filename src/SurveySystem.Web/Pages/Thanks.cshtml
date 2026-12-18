@@ -1,0 +1,12 @@
+@page
+@{
+    ViewData["Title"] = L["Thanks.Title"];
+    ViewData["NoIndex"] = true;
+}
+<section class="result-card card" aria-labelledby="thanks-title">
+    <div class="result-icon success delight" aria-hidden="true"><partial name="_Icon" model="@("check")" /></div>
+    <h1 id="thanks-title" class="balance">@L["Thanks.Title"]</h1>
+    <p class="lead">@L["Thanks.Body"]</p>
+    <p class="muted"><partial name="_Icon" model="@("mail")" /> @L["Thanks.Email"]</p>
+    <p><a class="btn btn-secondary" href="/About">@L["Thanks.Next"]</a></p>
+</section>

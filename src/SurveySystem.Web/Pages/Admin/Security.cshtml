@@ -1,0 +1,101 @@
+@page
+@model SurveySystem.Web.Pages.Admin.SecurityModel
+@{
+    ViewData["Title"] = L["Security.Title"];
+    ViewData["NoIndex"] = true;
+}
+<partial name="_AdminNav" />
+<header class="page-head"><div><h1>@L["Security.Title"]</h1><p class="muted">@L["Security.Lead"]</p></div></header>
+
+<div class="two-col">
+    <section class="card" aria-labelledby="pw-title">
+        <h2 id="pw-title" class="section-title">@L["Security.Password"]</h2>
+        @if (Model.PasswordError is not null)
+        {
+            <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L[Model.PasswordError]</p></div>
+        }
+        <form method="post" asp-page-handler="Password" class="stack" data-busy-form>
+            <div class="field">
+                <label for="current">@L["Security.Current"]</label>
+                <input id="current" name="current" type="password" autocomplete="current-password" maxlength="128" required />
+            </div>
+            <div class="field">
+                <label for="next">@L["Security.New"]</label>
+                <ul class="rules" id="pw-rules" data-password-rules="next">
+                    <li data-rule="length" data-min="@AdminUserService.MinPasswordLength"><partial name="_Icon" model="@("check")" />@L["Security.Rule.Length", AdminUserService.MinPasswordLength]</li>
+                    <li data-rule="user" data-user="@Model.CurrentUser.UserName"><partial name="_Icon" model="@("check")" />@L["Security.Rule.User"]</li>
+                    <li data-rule="match" data-confirm="confirm"><partial name="_Icon" model="@("check")" />@L["Security.Rule.Match"]</li>
+                </ul>
+                <input id="next" name="next" type="password" autocomplete="new-password" minlength="@AdminUserService.MinPasswordLength" maxlength="128" required aria-describedby="pw-rules" />
+            </div>
+            <div class="field">
+                <label for="confirm">@L["Security.Confirm"]</label>
+                <input id="confirm" name="confirm" type="password" autocomplete="new-password" maxlength="128" required />
+            </div>
+            <button type="submit" class="btn btn-primary" data-busy-text="@L["Action.Saving"]"><span class="btn-label">@L["Security.ChangePassword"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="tf-title">
+        <h2 id="tf-title" class="section-title">@L["Security.TwoFactor"]
+            <span class="badge @(Model.CurrentUser.TwoFactorEnabled ? "badge-success" : "badge-warning")">@(Model.CurrentUser.TwoFactorEnabled ? L["Security.On"] : L["Security.Off"])</span>
+        </h2>
+        @if (Model.TwoFactorError is not null)
+        {
+            <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L[Model.TwoFactorError]</p></div>
+        }
+        @if (Model.PendingSecretToken is not null)
+        {
+            <ol class="steps">
+                <li>@L["Security.Enrol.Step1"]</li>
+                <li>@L["Security.Enrol.Step2"]</li>
+            </ol>
+            <img class="qr" src="@Model.QrSvgDataUri" alt="@L["Security.Enrol.QrAlt"]" width="200" height="200" />
+            <p class="small muted">@L["Security.Enrol.Manual"] <code class="tabular manual-key">@Model.ManualKey</code></p>
+            <form method="post" asp-page-handler="ConfirmTwoFactor" class="stack">
+                <input type="hidden" name="token" value="@Model.PendingSecretToken" />
+                <div class="field">
+                    <label for="code">@L["TwoFactor.Code"]</label>
+                    <input id="code" name="code" class="otp tabular" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
+                </div>
+                <button type="submit" class="btn btn-primary">@L["Security.Enrol.Confirm"]</button>
+            </form>
+        }
+        else if (Model.CurrentUser.TwoFactorEnabled)
+        {
+            <p class="muted">@L["Security.TwoFactor.OnBody"]</p>
+            <details class="disclosure">
+                <summary class="btn btn-ghost btn-danger-ghost">@L["Security.Disable"]</summary>
+                <form method="post" asp-page-handler="DisableTwoFactor" class="stack">
+                    <div class="field"><label for="dpw">@L["Security.Current"]</label><input id="dpw" name="password" type="password" autocomplete="current-password" required /></div>
+                    <div class="field"><label for="dcode">@L["TwoFactor.Code"]</label><input id="dcode" name="code" class="otp tabular" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></div>
+                    <button type="submit" class="btn btn-danger">@L["Security.Disable"]</button>
+                </form>
+            </details>
+        }
+        else
+        {
+            <p class="muted">@L["Security.TwoFactor.OffBody"]</p>
+            <form method="post" asp-page-handler="StartTwoFactor"><button type="submit" class="btn btn-primary"><partial name="_Icon" model="@("shield")" /><span>@L["Security.Enable"]</span></button></form>
+        }
+    </section>
+</div>
+
+<section class="card" aria-labelledby="audit-title">
+    <h2 id="audit-title" class="section-title">@L["Security.Audit"]</h2>
+    @if (Model.Events.Count == 0) { <p class="muted">@L["Security.Audit.Empty"]</p> }
+    else
+    {
+        <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Security.Audit"]">
+            <table class="data-table compact">
+                <thead><tr><th scope="col">@L["Col.Date"]</th><th scope="col">@L["Audit.User"]</th><th scope="col">@L["Audit.Action"]</th><th scope="col" class="num">#</th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.Events)
+                {
+                    <tr><td class="tabular nowrap">@Formatting.DateTime(e.OccurredAt)</td><td>@e.UserName</td><td><code>@e.Action</code></td><td class="num tabular">@e.TargetID</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

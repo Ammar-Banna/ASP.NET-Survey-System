@@ -1,0 +1,12 @@
+# Minimal scrape config for the compose stack (each instance scraped directly, not through the LB).
+global:
+  scrape_interval: 15s
+rule_files:
+  - /etc/prometheus/rules/*.yml
+scrape_configs:
+  - job_name: survey-system
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics-token   # same value as Security__MetricsToken
+    static_configs:
+      - targets: ["app1:8080", "app2:8080"]
