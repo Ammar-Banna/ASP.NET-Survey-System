@@ -115,8 +115,8 @@ namespace survey_project
         {
             try
             {
-                string senderEmail = ConfigurationManager.AppSettings["SmtpEmail"] ?? "surveyasp8@gmail.com";
-                string senderPwd = ConfigurationManager.AppSettings["SmtpPassword"] ?? "pvlmpjmkbbkjftdp";
+                string senderEmail = ConfigurationManager.AppSettings["SmtpEmail"];
+                string senderPwd = ConfigurationManager.AppSettings["SmtpPassword"];
 
                 using (MailMessage mail = new MailMessage())
                 {
