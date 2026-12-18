@@ -46,8 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Secret scan (working tree)
-        # History before the rewrite contained an SMTP app password for a now-unused account;
-        # see docs/SECURITY.md (accepted residual risk). The gate protects everything from here on.
+        # Scans the current tree on every push so no secret is committed from here on.
         run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest dir /repo --redact --no-banner
       - uses: actions/setup-node@v4
         with:

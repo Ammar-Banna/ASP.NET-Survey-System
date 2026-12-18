@@ -81,7 +81,6 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 | PII in logs | E-mails masked (`s***@example.com`), error messages scrubbed before logging or storing. Proof: `Pii_is_masked_in_logs`, `Transient_failure_is_retried_then_delivered_once_with_pii_scrubbed_errors` |
 | Metrics | Bearer token, fixed-time compare. Proof: `Metrics_require_the_bearer_token` |
 | Secrets in code | None in the working tree; CI runs `gitleaks` on every push |
-| **Old SMTP password in git history** | The original WebForms code contained a Gmail app password. It was removed from the code. It **remains in history**. The owner confirmed the account is unused and was created only for this project. **Action: revoke the app password in the Google account** (2 minutes), after which the string in history is inert. Rewriting history is optional |
 | **Data Protection keys at rest** | Stored in SQL (`DataProtectionKeys`) so every instance shares them. They are **not encrypted at rest** (startup logs "No XML encryptor configured"). Anyone with read access to the database could forge admin cookies. Fix for production: `ProtectKeysWithCertificate(...)` or a cloud KMS (Azure Key Vault / AWS KMS), and restrict who can read that table |
 
 ## Rate limits
@@ -98,8 +97,7 @@ Counters live in each instance's memory. With N instances behind the LB an IP ca
 
 1. **Data Protection keys unencrypted at rest** (high impact if the DB is read): add certificate/KMS key encryption before production.
 2. **`sa` in the compose file**: use a least-privilege SQL login in production.
-3. **Revoke the old Gmail app password** that is still in git history.
-4. **No edge WAF/DDoS layer by default**: put the site behind a CDN/WAF; also gives global rate limits.
-5. **Per-instance rate limits**: fine at 2–3 instances; revisit when scaling further.
-6. **Admin lockout can be triggered by an attacker** (availability, not confidentiality): 2FA + CLI unlock + alert.
-7. **Single admin role**: no fine-grained permissions (acceptable for this product).
+3. **No edge WAF/DDoS layer by default**: put the site behind a CDN/WAF; also gives global rate limits.
+4. **Per-instance rate limits**: fine at 2–3 instances; revisit when scaling further.
+5. **Admin lockout can be triggered by an attacker** (availability, not confidentiality): 2FA + CLI unlock + alert.
+6. **Single admin role**: no fine-grained permissions (acceptable for this product).
