@@ -1,0 +1,62 @@
+# Local production-like stack: 2 stateless app instances behind a load balancer.
+#   docker compose up --build        → http://localhost:8080   (mail UI: http://localhost:8025)
+# Secrets here are development placeholders; production uses a secret store (see docs/OPERATIONS.md).
+name: survey-system
+
+x-app: &app
+  build: .
+  image: ${APP_IMAGE:-survey-system:local}
+  restart: unless-stopped
+  depends_on:
+    sql: { condition: service_healthy }
+  environment:
+    ConnectionStrings__Survey: "Server=sql,1433;Database=SurveyDb;User Id=sa;Password=${SQL_SA_PASSWORD:-Dev_Passw0rd!};TrustServerCertificate=True;Encrypt=True;Max Pool Size=200"
+    Survey__PublicBaseUrl: "http://localhost:8080"
+    Security__CookieSecure: "SameAsRequest"     # local http only; production keeps "Always"
+    Security__KnownNetworks__0: "172.16.0.0/12"  # trust X-Forwarded-For only from the compose network (Caddy)
+    Security__MetricsToken: "${METRICS_TOKEN:-local-metrics-token}"
+    Email__Provider: "Smtp"
+    Email__Smtp__Host: "mailpit"
+    Email__Smtp__Port: "1025"
+    Email__Smtp__UseStartTls: "false"
+    Email__FromAddress: "survey@localhost.test"
+    Email__SenderPostalAddress: "Survey System · Riyadh, Saudi Arabia"
+    Bootstrap__AdminUserName: "admin"
+    Bootstrap__AdminPassword: "${ADMIN_PASSWORD:-ChangeMe-Dev-Only-2026}"
+    RateLimiting__Enabled: "${RATE_LIMITING_ENABLED:-true}"
+    RateLimiting__SubmitPerHour: "${SUBMIT_PER_HOUR:-10}"
+    RateLimiting__GeneralPerMinute: "${GENERAL_PER_MINUTE:-300}"
+    RateLimiting__LoginPer15Minutes: "${LOGIN_PER_15_MIN:-10}"
+    Caching__Enabled: "${CACHING_ENABLED:-true}"
+  deploy:
+    resources:
+      limits: { cpus: "1.0", memory: 512M }
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${SQL_SA_PASSWORD:-Dev_Passw0rd!}"
+    volumes: [ "sqldata:/var/opt/mssql" ]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app1: *app
+  app2: *app
+
+  lb:
+    image: caddy:2
+    depends_on: [ app1, app2 ]
+    volumes: [ "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro" ]
+    ports: [ "8080:80" ]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: [ "127.0.0.1:8025:8025" ]
+
+volumes:
+  sqldata:

@@ -1,12 +1,14 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using SurveySystem.Web.Features.Survey;
 using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Web.Features.Admin;
 
 public sealed record ResponseRow(int ResponseID, string FullName, string Email, DateTime SubmissionDate,
-                                 string Gender, string Age, string Country, string? Skills, int TotalCount);
+                                 string Gender, string Age, string Country, string? Skills);
 
 public sealed record ResponseDetail(int ResponseID, string FullName, string Email, DateTime SubmissionDate, string Country, byte[] RowVer);
 
@@ -22,10 +24,16 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page,
 
 public enum UpdateOutcome { Updated, NotFound, Conflict, DuplicateEmail }
 
-/// <summary>All admin queries. Every list query is one round trip (skills via STRING_AGG, total via COUNT(*) OVER).</summary>
-public sealed class ResponsesRepository(Db db)
+/// <summary>
+/// All admin queries. List = page keys from a narrow ordered index first, then lookups + skills for those 25 rows only
+/// (load testing at 131k rows showed COUNT(*) OVER + per-row STRING_AGG cost 0.4–1.2 s of SQL CPU per request).
+/// Dashboard stats are cached briefly per culture (eventually consistent by design: ≤ StatsTtlSeconds old).
+/// </summary>
+public sealed class ResponsesRepository(Db db, IMemoryCache cache, IOptions<CachingOptions> caching, AppMetrics metrics)
 {
     public const int PageSize = 25;
+    private const int AdminCommandTimeoutSeconds = 10; // fail fast instead of holding pooled connections for 30 s
+    private readonly SemaphoreSlim _statsGate = new(1, 1);
 
     public async Task<PagedResult<ResponseRow>> ListAsync(string? search, int page, string culture, CancellationToken ct = default)
     {
@@ -35,44 +43,74 @@ public sealed class ResponsesRepository(Db db)
         {
             var term = search.Trim();
             if (term.Length > 100) term = term[..100];
-            like = "%" + InputRules.EscapeLike(InputRules.FoldForSearch(term)) + "%";
+            like = "%" + InputRules.EscapeLike(InputRules.SearchKey(term)) + "%";
         }
         var ar = culture == "ar";
+        // Two fixed query shapes (no "@like IS NULL OR ..." catch-all) so each gets its own good, cached plan.
+        var filter = like is null ? "" : """
+             WHERE r.SearchKey LIKE @like ESCAPE '\'
+                OR r.EmailNormalized COLLATE Latin1_General_100_BIN2 LIKE @like ESCAPE '\'
+            """;
         var sql = $"""
+            WITH page AS (
+                SELECT r.ResponseID, r.SubmissionDate
+                  FROM dbo.SurveyResponses r
+                {filter}
+                 ORDER BY r.SubmissionDate DESC, r.ResponseID DESC
+                 OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY)
             SELECT r.ResponseID, r.FullName, r.Email, r.SubmissionDate,
                    {(ar ? "g.GenderNameAr" : "g.GenderName")} AS Gender,
                    {(ar ? "a.AgeRangeAr" : "a.AgeRange")} AS Age,
                    {(ar ? "c.CountryNameAr" : "c.CountryName")} AS Country,
                    (SELECT STRING_AGG({(ar ? "s.SkillNameAr" : "s.SkillName")}, {(ar ? "N'، '" : "N', '")}) WITHIN GROUP (ORDER BY s.SortOrder)
                       FROM dbo.ResponseSkills rs JOIN dbo.Skills s ON s.SkillID = rs.SkillID
-                     WHERE rs.ResponseID = r.ResponseID) AS Skills,
-                   COUNT(*) OVER () AS TotalCount
-              FROM dbo.SurveyResponses r
+                     WHERE rs.ResponseID = r.ResponseID) AS Skills
+              FROM page p
+              JOIN dbo.SurveyResponses r ON r.ResponseID = p.ResponseID
               JOIN dbo.Genders g   ON g.GenderID = r.GenderID
               JOIN dbo.Ages a      ON a.AgeID = r.AgeID
               JOIN dbo.Countries c ON c.CountryID = r.CountryID
-             WHERE (@like IS NULL
-                    OR r.FullNameSearch COLLATE Arabic_100_CI_AI LIKE @like ESCAPE '\'
-                    OR r.EmailNormalized LIKE @like ESCAPE '\')
-             ORDER BY r.SubmissionDate DESC, r.ResponseID DESC
-             OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY;
+             ORDER BY p.SubmissionDate DESC, p.ResponseID DESC;
+
+            SELECT COUNT(*) FROM dbo.SurveyResponses r {filter};
             """;
         await using var c = await db.OpenAsync(ct);
         var p = new DynamicParameters();
-        p.Add("like", like, System.Data.DbType.String, size: 210); // fixed size → one cached plan for every search term
+        if (like is not null) p.Add("like", like, System.Data.DbType.String, size: 210); // fixed size → one cached plan for every term
         p.Add("skip", (page - 1) * PageSize);
         p.Add("take", PageSize);
-        var rows = (await c.QueryAsync<ResponseRow>(new CommandDefinition(sql, p, cancellationToken: ct))).ToList();
-        var total = rows.Count > 0 ? rows[0].TotalCount : 0;
-        if (rows.Count == 0 && page > 1)
-        {
-            // Out-of-range page: report the real total so the UI can offer to go back.
-            total = await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.SurveyResponses");
-        }
+        using var grid = await c.QueryMultipleAsync(new CommandDefinition(sql, p, commandTimeout: AdminCommandTimeoutSeconds, cancellationToken: ct));
+        var rows = (await grid.ReadAsync<ResponseRow>()).ToList();
+        var total = await grid.ReadSingleAsync<int>();
         return new PagedResult<ResponseRow>(rows, total, page, PageSize);
     }
 
     public async Task<DashboardStats> StatsAsync(string culture, CancellationToken ct = default)
+    {
+        var options = caching.Value;
+        if (!options.Enabled || options.StatsTtlSeconds <= 0) return await QueryStatsAsync(culture, ct);
+        var key = "admin-stats:v1:" + culture;
+        if (cache.TryGetValue(key, out DashboardStats? hit) && hit is not null) { metrics.Cache("admin-stats", true); return hit; }
+        await _statsGate.WaitAsync(ct); // single-flight: one refresh per instance, not one per concurrent admin
+        try
+        {
+            if (cache.TryGetValue(key, out hit) && hit is not null) { metrics.Cache("admin-stats", true); return hit; }
+            metrics.Cache("admin-stats", false);
+            var fresh = await QueryStatsAsync(culture, ct);
+            cache.Set(key, fresh, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(options.StatsTtlSeconds), Size = 1 });
+            return fresh;
+        }
+        finally { _statsGate.Release(); }
+    }
+
+    /// <summary>Edits/deletes made here show up immediately on this instance; other instances within StatsTtlSeconds.</summary>
+    private void InvalidateStats()
+    {
+        cache.Remove("admin-stats:v1:en");
+        cache.Remove("admin-stats:v1:ar");
+    }
+
+    private async Task<DashboardStats> QueryStatsAsync(string culture, CancellationToken ct)
     {
         var ar = culture == "ar";
         await using var c = await db.OpenAsync(ct);
@@ -91,7 +129,7 @@ public sealed class ResponsesRepository(Db db)
             SELECT CAST(SubmissionDate AS DATE) AS Day, COUNT(*) AS Count
               FROM dbo.SurveyResponses WHERE SubmissionDate >= DATEADD(DAY, -13, @today)
              GROUP BY CAST(SubmissionDate AS DATE);
-            """, cancellationToken: ct));
+            """, commandTimeout: AdminCommandTimeoutSeconds, cancellationToken: ct));
         var total = await grid.ReadSingleAsync<long>();
         var last7 = await grid.ReadSingleAsync<long>();
         var prev7 = await grid.ReadSingleAsync<long>();
@@ -137,7 +175,9 @@ public sealed class ResponsesRepository(Db db)
     public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
-        return await c.ExecuteAsync("DELETE FROM dbo.SurveyResponses WHERE ResponseID = @id", new { id }) == 1;
+        var deleted = await c.ExecuteAsync("DELETE FROM dbo.SurveyResponses WHERE ResponseID = @id", new { id }) == 1;
+        if (deleted) InvalidateStats();
+        return deleted;
     }
 
     /// <summary>Streams every response for CSV export without materialising the whole table.</summary>
@@ -150,8 +190,7 @@ public sealed class ResponsesRepository(Db db)
                    {(ar ? "g.GenderNameAr" : "g.GenderName")} AS Gender, {(ar ? "a.AgeRangeAr" : "a.AgeRange")} AS Age,
                    {(ar ? "c.CountryNameAr" : "c.CountryName")} AS Country,
                    (SELECT STRING_AGG({(ar ? "s.SkillNameAr" : "s.SkillName")}, N'; ') WITHIN GROUP (ORDER BY s.SortOrder)
-                      FROM dbo.ResponseSkills rs JOIN dbo.Skills s ON s.SkillID = rs.SkillID WHERE rs.ResponseID = r.ResponseID) AS Skills,
-                   0 AS TotalCount
+                      FROM dbo.ResponseSkills rs JOIN dbo.Skills s ON s.SkillID = rs.SkillID WHERE rs.ResponseID = r.ResponseID) AS Skills
               FROM dbo.SurveyResponses r
               JOIN dbo.Genders g ON g.GenderID = r.GenderID JOIN dbo.Ages a ON a.AgeID = r.AgeID JOIN dbo.Countries c ON c.CountryID = r.CountryID
              ORDER BY r.SubmissionDate DESC, r.ResponseID DESC

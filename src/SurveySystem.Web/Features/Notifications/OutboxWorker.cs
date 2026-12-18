@@ -96,7 +96,9 @@ public sealed class OutboxWorker(
             """
             WITH next AS (
               SELECT TOP (@batch) * FROM dbo.OutboxMessages WITH (ROWLOCK, UPDLOCK, READPAST)
-              WHERE Status = 0 AND NextAttemptAt <= SYSUTCDATETIME()
+              -- +1 ms: SYSUTCDATETIME() stored into DATETIME2(3) rounds UP by up to 0.5 ms, so a row scheduled
+              -- "now" could look future-dated to an immediate poll (seen as a flaky test).
+              WHERE Status = 0 AND NextAttemptAt <= DATEADD(MILLISECOND, 1, SYSUTCDATETIME())
                 AND (LockedUntil IS NULL OR LockedUntil < SYSUTCDATETIME())
               ORDER BY NextAttemptAt)
             UPDATE next SET LockedUntil = DATEADD(SECOND, @lease, SYSUTCDATETIME()), Attempts = Attempts + 1

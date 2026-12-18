@@ -52,7 +52,7 @@ builder.Services.AddMemoryCache(o => o.SizeLimit = 1_000);
 builder.Services.AddSingleton<LookupService>();
 builder.Services.AddScoped<SurveyService>();
 builder.Services.AddScoped<AdminUserService>();
-builder.Services.AddScoped<ResponsesRepository>();
+builder.Services.AddSingleton<ResponsesRepository>();
 builder.Services.AddScoped<AuditLog>();
 builder.Services.AddScoped<OutboxAdmin>();
 builder.Services.AddSingleton<IEmailSender>(sp => config["Email:Provider"] switch

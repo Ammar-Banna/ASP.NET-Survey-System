@@ -1,0 +1,27 @@
+# Load balancer for local/self-hosted runs. In the cloud, use the platform's LB with the same health checks.
+{
+	admin off
+}
+
+:80 {
+	reverse_proxy app1:8080 app2:8080 {
+		lb_policy least_conn          # long-ish DB-bound requests: prefer the least busy instance
+		lb_try_duration 3s            # retry another instance if one is down (idempotent GETs + idempotent submit)
+		# Active check on LIVENESS, not readiness. Every instance shares one SQL Server, so a DB-dependent
+		# check fails on all instances at once and the LB answers 503 "no upstreams" for everything,
+		# including static pages that would have worked. Found in load testing (dashboard at 131k rows).
+		# /health/ready is for the orchestrator's startup/readiness gate and for alerts.
+		health_uri /health/live
+		health_interval 5s
+		health_timeout 2s
+		health_status 200
+		fail_duration 30s             # passive check: connection failures mark an instance down for 30 s
+		max_fails 3                   # (5xx responses are NOT counted: an app error is not a dead instance)
+		# Caddy replaces any client-sent X-Forwarded-For with the real peer address (no trusted_proxies set)
+	}
+	# Pages are not compressed here (BREACH); static assets arrive pre-compressed (Brotli/Gzip) from the app.
+	request_body {
+		max_size 64KB
+	}
+	header -Server
+}

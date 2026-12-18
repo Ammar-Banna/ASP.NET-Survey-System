@@ -1,5 +1,6 @@
 using System.Net;
 using Dapper;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SurveySystem.Tests.Infrastructure;
@@ -93,6 +94,9 @@ public class OutboxTests(SqlServerFixture sql) : IntegrationBase(sql)
 
 public class RetentionAndMigrationTests(SqlServerFixture sql) : IntegrationBase(sql)
 {
+    private static readonly int MigrationCount = typeof(MigrationRunner).Assembly.GetManifestResourceNames()
+        .Count(n => n.Contains(".Data.Migrations.", StringComparison.Ordinal) && n.EndsWith(".sql", StringComparison.Ordinal));
+
     [Fact]
     public async Task Expired_responses_and_old_outbox_rows_are_purged()
     {
@@ -114,7 +118,25 @@ public class RetentionAndMigrationTests(SqlServerFixture sql) : IntegrationBase(
     {
         var runner = App.Services.GetRequiredService<MigrationRunner>();
         await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => runner.MigrateAsync()));
-        Assert.Equal(2, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SchemaVersions"));
+        Assert.Equal(MigrationCount, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SchemaVersions"));
+    }
+
+    [Fact]
+    public async Task Fresh_server_without_the_database_is_provisioned_on_first_start()
+    {
+        var name = "SurveyFresh_" + Guid.NewGuid().ToString("N")[..12];
+        var cs = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(Sql.ServerConnectionString) { InitialCatalog = name, TrustServerCertificate = true }.ConnectionString;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Survey"] = cs }).Build();
+        var runner = new MigrationRunner(new Db(config), config, Microsoft.Extensions.Logging.Abstractions.NullLogger<MigrationRunner>.Instance);
+        try
+        {
+            // Two instances booting at the same moment against an empty server.
+            await Task.WhenAll(runner.MigrateAsync(), runner.MigrateAsync());
+            await using var c = new Microsoft.Data.SqlClient.SqlConnection(cs);
+            Assert.Equal(MigrationCount, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM SchemaVersions"));
+            Assert.Equal(6, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Ages"));
+        }
+        finally { await Sql.DropDatabaseAsync(cs); }
     }
 }
 

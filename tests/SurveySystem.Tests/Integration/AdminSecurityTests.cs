@@ -196,6 +196,22 @@ public class AdminSecurityTests(SqlServerFixture sql) : IntegrationBase(sql)
     }
 
     [Fact]
+    public async Task Search_ignores_harakat_accents_and_case_and_matches_email_fragments()
+    {
+        await SubmitAsync(App.Browser(), email: "m1@example.com", name: "مُحَمَّد الشَّمري");
+        await SubmitAsync(App.Browser(), email: "j1@example.com", name: "José Müller");
+        await SubmitAsync(App.Browser(), email: "Lina.Unique@Example.com", name: "Lina Haddad");
+        var admin = await LoggedInAdminAsync();
+        async Task<string> Find(string q) => await admin.GetStringAsync("/Admin?handler=Rows&q=" + Uri.EscapeDataString(q));
+        Assert.Contains("m1@example.com", await Find("محمد"));        // stored with harakat, typed without
+        Assert.Contains("m1@example.com", await Find("مُحمّد"));      // typed with some harakat
+        Assert.Contains("j1@example.com", await Find("JOSE MULLER")); // case + accents
+        Assert.Contains("j1@example.com", await Find("josé"));
+        Assert.Contains("Lina Haddad", await Find("UNIQUE@EXAMPLE"));
+        Assert.DoesNotContain("j1@example.com", await Find("محمد"));
+    }
+
+    [Fact]
     public async Task Culture_switch_refuses_open_redirects()
     {
         var client = App.Browser();

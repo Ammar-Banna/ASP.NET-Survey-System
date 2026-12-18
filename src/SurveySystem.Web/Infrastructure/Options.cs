@@ -13,6 +13,8 @@ public sealed class CachingOptions
 {
     public bool Enabled { get; set; } = true;
     public int LookupTtlSeconds { get; set; } = 600;
+    /// <summary>Dashboard aggregates are recomputed at most this often per instance and culture.</summary>
+    public int StatsTtlSeconds { get; set; } = 30;
 }
 
 public sealed class RateLimitingOptions

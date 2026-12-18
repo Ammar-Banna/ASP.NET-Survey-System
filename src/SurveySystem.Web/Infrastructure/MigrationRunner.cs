@@ -9,13 +9,36 @@ namespace SurveySystem.Web.Infrastructure;
 /// Applies embedded Data/Migrations/*.sql scripts in order, once each.
 /// Guarded by sp_getapplock so several instances starting together never race.
 /// </summary>
-public sealed partial class MigrationRunner(Db db, ILogger<MigrationRunner> logger)
+public sealed partial class MigrationRunner(Db db, IConfiguration configuration, ILogger<MigrationRunner> logger)
 {
+    /// <summary>
+    /// A fresh server has no application database yet (error 4060). Create it from master when allowed.
+    /// Production can turn this off (Database:CreateIfMissing=false) and pre-provision the database with a least-privilege login.
+    /// </summary>
+    private async Task EnsureDatabaseAsync(CancellationToken ct)
+    {
+        var builder = new SqlConnectionStringBuilder(db.ConnectionString);
+        var name = builder.InitialCatalog;
+        if (string.IsNullOrEmpty(name) || !configuration.GetValue("Database:CreateIfMissing", true)) return;
+        builder.InitialCatalog = "master";
+        await using var master = new SqlConnection(builder.ConnectionString);
+        await master.OpenAsync(ct);
+        try
+        {
+            await master.ExecuteAsync(new CommandDefinition(
+                "IF DB_ID(@name) IS NULL BEGIN DECLARE @sql NVARCHAR(300) = N'CREATE DATABASE ' + QUOTENAME(@name); EXEC (@sql); END",
+                new { name }, commandTimeout: 120, cancellationToken: ct));
+        }
+        catch (SqlException ex) when (ex.Number == 1801) { /* another instance created it first */ }
+        logger.LogInformation("Database {Database} is present", name);
+    }
+
     [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex BatchSeparator();
 
     public async Task MigrateAsync(CancellationToken ct = default)
     {
+        await EnsureDatabaseAsync(ct);
         await using var connection = await db.OpenAsync(ct);
         await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(ct);
 

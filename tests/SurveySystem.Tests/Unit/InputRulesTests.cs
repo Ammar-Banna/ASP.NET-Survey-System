@@ -50,5 +50,14 @@ public class InputRulesTests
     public void Like_wildcards_are_escaped() => Assert.Equal(@"100\% \_x\[", InputRules.EscapeLike("100% _x["));
 
     [Fact]
+    public void Search_key_folds_case_accents_harakat_and_variants()
+    {
+        Assert.Equal("jose muller", InputRules.SearchKey("JOSÉ Müller"));
+        Assert.Equal("محمد ابراهيم", InputRules.SearchKey("مُحَمَّد إبراهيم"));
+        Assert.Equal("فاطمه", InputRules.SearchKey("فاطمـة"));
+        Assert.Equal("jose", InputRules.SearchKey("jose\u0301")); // decomposed é → composed → folded
+    }
+
+    [Fact]
     public void Arabic_variants_fold_for_search() => Assert.Equal("ابراهيم فاطمه علي", InputRules.FoldForSearch("إبراهيم فاطمة علـى"));
 }

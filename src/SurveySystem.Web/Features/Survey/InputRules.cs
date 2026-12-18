@@ -72,6 +72,27 @@ public static class InputRules
         .Replace('ة', 'ه').Replace('ى', 'ي').Replace("ـ", "", StringComparison.Ordinal)
         .Trim();
 
+    private const string AccentsFrom = "àáâãäåçèéêëìíîïñòóôõöùúûüýÿ";
+    private const string AccentsTo = "aaaaaaceeeeiiiinooooouuuuyy";
+
+    /// <summary>
+    /// Folds a typed search term exactly like the SurveyResponses.SearchKey computed column (migration 0004):
+    /// lower case, the same 27 Latin accents, Arabic harakat + tatweel removed, Arabic letter variants unified.
+    /// Both sides folded identically → the database can compare in a fast binary collation.
+    /// </summary>
+    public static string SearchKey(string term)
+    {
+        var folded = FoldForSearch(term.Normalize(System.Text.NormalizationForm.FormC)).ToLowerInvariant();
+        var sb = new System.Text.StringBuilder(folded.Length);
+        foreach (var ch in folded)
+        {
+            if (ch is >= '\u064B' and <= '\u0652' or '\u0670') continue; // harakat / superscript alef
+            var i = AccentsFrom.IndexOf(ch, StringComparison.Ordinal);
+            sb.Append(i >= 0 ? AccentsTo[i] : ch);
+        }
+        return sb.ToString();
+    }
+
     /// <summary>Escapes LIKE wildcards so a user typing "%" or "_" searches for the literal character.</summary>
     public static string EscapeLike(string term) => term
         .Replace(@"\", @"\\", StringComparison.Ordinal)
