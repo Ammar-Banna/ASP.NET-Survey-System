@@ -1,0 +1,14 @@
+@page
+@using System.Diagnostics
+@{
+    ViewData["Title"] = L["Error.Page.Title"];
+    ViewData["NoIndex"] = true;
+    var reference = Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier;
+}
+<section class="result-card card">
+    <div class="result-icon danger" aria-hidden="true"><partial name="_Icon" model="@("alert")" /></div>
+    <h1 class="balance">@L["Error.Page.Title"]</h1>
+    <p class="lead">@L["Error.Page.Body"]</p>
+    <p class="muted">@L["Error.Page.Reference"] <code class="tabular">@reference</code></p>
+    <p><a class="btn btn-primary" href="/">@L["Error.Page.Home"]</a></p>
+</section>

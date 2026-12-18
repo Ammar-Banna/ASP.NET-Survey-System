@@ -1,0 +1,31 @@
+using Microsoft.Data.SqlClient;
+
+namespace SurveySystem.Web.Infrastructure;
+
+/// <summary>Creates pooled connections. Every caller disposes its own connection (no shared state).</summary>
+public sealed class Db(IConfiguration configuration)
+{
+    private readonly string _connectionString = configuration.GetConnectionString("Survey")
+        ?? throw new InvalidOperationException("Connection string 'ConnectionStrings:Survey' is not configured.");
+
+    public string ConnectionString => _connectionString;
+
+    public async Task<SqlConnection> OpenAsync(CancellationToken ct = default)
+    {
+        var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync(ct);
+        return connection;
+    }
+
+    public static bool IsUniqueViolation(SqlException ex, out string? indexName)
+    {
+        indexName = null;
+        if (ex.Number is not (2601 or 2627)) return false;
+        var msg = ex.Message;
+        foreach (var name in new[] { "UX_SurveyResponses_EmailNormalized", "UX_SurveyResponses_SubmissionToken", "UX_AdminUsers_NormalizedUserName", "UX_Outbox_DedupKey" })
+        {
+            if (msg.Contains(name, StringComparison.Ordinal)) { indexName = name; break; }
+        }
+        return true;
+    }
+}

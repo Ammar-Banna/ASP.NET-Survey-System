@@ -1,0 +1,44 @@
+@page "{id:int}"
+@model SurveySystem.Web.Pages.Admin.EditModel
+@{
+    ViewData["Title"] = L["Edit.Title"];
+    ViewData["NoIndex"] = true;
+    string? Err(string f) => Model.Errors.TryGetValue(f, out var k) ? L[k] : null;
+}
+<partial name="_AdminNav" />
+<section class="narrow card">
+    <a class="back-link" href="/Admin" data-back><partial name="_Icon" model="@("chevron")" /><span>@L["Action.Back"]</span></a>
+    <h1>@L["Edit.Title"] <span class="muted tabular">#@Model.Detail!.ResponseID</span></h1>
+    <p class="muted">@L["Edit.Meta", Formatting.DateTime(Model.Detail.SubmissionDate), Model.Detail.Country]</p>
+
+    @if (Model.Conflict)
+    {
+        <div class="notice notice-warning" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L["Edit.Conflict"]</p></div>
+    }
+    @if (Err("Form") is { } fe)
+    {
+        <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@fe</p></div>
+    }
+
+    <form method="post" class="stack" data-busy-form novalidate>
+        <input type="hidden" asp-for="RowVersion" />
+        <div class="field" data-field>
+            <label for="FullName">@L["Field.Name"]</label>
+            <input id="FullName" name="FullName" value="@Model.FullName" maxlength="120" required autocomplete="off"
+                   aria-invalid="@(Err("FullName") is null ? "false" : "true")" aria-describedby="FullName-error"
+                   data-validate="name" data-msg-required="@L["Error.Name.Required"]" data-msg-invalid="@L["Error.Name.Invalid"]" />
+            <p class="field-error" id="FullName-error" @(Err("FullName") is null ? "hidden" : "")>@Err("FullName")</p>
+        </div>
+        <div class="field" data-field>
+            <label for="Email">@L["Field.Email"]</label>
+            <input id="Email" name="Email" type="email" value="@Model.Email" maxlength="300" required autocomplete="off"
+                   aria-invalid="@(Err("Email") is null ? "false" : "true")" aria-describedby="Email-error"
+                   data-validate="email" data-msg-required="@L["Error.Email.Required"]" data-msg-invalid="@L["Error.Email.Invalid"]" />
+            <p class="field-error" id="Email-error" @(Err("Email") is null ? "hidden" : "")>@Err("Email")</p>
+        </div>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="/Admin" data-back>@L["Action.Cancel"]</a>
+            <button type="submit" class="btn btn-primary" data-busy-text="@L["Action.Saving"]"><span class="btn-label">@L["Action.Save"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        </div>
+    </form>
+</section>

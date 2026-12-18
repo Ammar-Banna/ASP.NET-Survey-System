@@ -1,0 +1,126 @@
+@page
+@model SurveySystem.Web.Pages.Admin.IndexModel
+@{
+    ViewData["Title"] = L["Dash.Title"];
+    ViewData["NoIndex"] = true;
+    var s = Model.Stats;
+    var change = Formatting.Change(s.Last7, s.Previous7);
+    var max = Math.Max(1, s.Last14Days.Max(d => d.Count));
+    var avg = s.Last14Days.Average(d => d.Count);
+    var peak = s.Last14Days.OrderByDescending(d => d.Count).ThenByDescending(d => d.Day).First();
+    var showPeakNote = peak.Count > 0 && avg > 0 && peak.Count >= avg * 1.5 && s.Last14Days.Count(d => d.Count > 0) > 1;
+}
+<partial name="_AdminNav" />
+
+<header class="page-head">
+    <div>
+        <h1>@L["Dash.Title"]</h1>
+        <p class="muted">@L["Dash.Lead"]</p>
+    </div>
+    <a class="btn btn-secondary" href="/Admin/Export" download><partial name="_Icon" model="@("download")" /><span>@L["Dash.Export"]</span></a>
+</header>
+
+<section class="stat-grid" aria-label="@L["Dash.Stats"]">
+    <article class="stat card">
+        <h2 class="stat-label">@L["Stat.Total"]</h2>
+        <p class="stat-value tabular" title="@Formatting.Exact(s.Total)" data-count="@s.Total">@Formatting.Compact(s.Total)</p>
+        <p class="stat-sub muted">@L["Stat.Total.Sub"]</p>
+    </article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Stat.Week"]</h2>
+        <p class="stat-value tabular" title="@Formatting.Exact(s.Last7)" data-count="@s.Last7">@Formatting.Compact(s.Last7)</p>
+        @if (change is null)
+        {
+            <p class="stat-sub muted">@L["Stat.Week.NoBaseline"]</p>
+        }
+        else
+        {
+            var up = change >= 0;
+            <p class="stat-sub @(change == 0 ? "muted" : up ? "trend-up" : "trend-down")">
+                @if (change != 0) { <partial name="_Icon" model="@(up ? "arrow-up" : "arrow-down")" /> }
+                <span class="tabular">@(up ? "+" : "−")@Math.Abs(Math.Round(change.Value))%</span>
+                <span class="muted">@L["Stat.Week.Vs", Formatting.Exact(s.Previous7)]</span>
+            </p>
+        }
+    </article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Stat.TopCountry"]</h2>
+        @if (s.TopCountry is null) { <p class="stat-value muted">—</p><p class="stat-sub muted">@L["Stat.NoData"]</p> }
+        else
+        {
+            <p class="stat-value stat-text" title="@s.TopCountry">@s.TopCountry</p>
+            <p class="stat-sub muted tabular">@L["Stat.Responses", Formatting.Exact(s.TopCountryCount)] · @(s.Total == 0 ? "" : Math.Round(s.TopCountryCount * 100.0 / s.Total) + "%")</p>
+        }
+    </article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Stat.TopSkill"]</h2>
+        @if (s.TopSkill is null) { <p class="stat-value muted">—</p><p class="stat-sub muted">@L["Stat.NoData"]</p> }
+        else
+        {
+            <p class="stat-value stat-text" title="@s.TopSkill">@s.TopSkill</p>
+            <p class="stat-sub muted tabular">@L["Stat.Mentions", Formatting.Exact(s.TopSkillCount)]</p>
+        }
+    </article>
+</section>
+
+<section class="card chart-card" aria-labelledby="chart-title">
+    <div class="chart-head">
+        <h2 id="chart-title" class="section-title">@L["Chart.Title"]</h2>
+        <p class="muted small">@L["Chart.Sub"]</p>
+    </div>
+    <div class="chart-body">
+        <div class="bar-chart" role="img" aria-label="@L["Chart.Aria", Formatting.Exact(s.Last14Days.Sum(d => d.Count)), Formatting.Exact(peak.Count), Formatting.Date(peak.Day)]">
+            @foreach (var d in s.Last14Days)
+            {
+                var h = d.Count == 0 ? 0 : Math.Max(2, d.Count * 100.0 / max);
+                var isPeak = showPeakNote && d.Day == peak.Day;
+                <div class="bar-col" tabindex="0" data-tip="@Formatting.Date(d.Day): @L["Stat.Responses", Formatting.Exact(d.Count)]">
+                    @if (isPeak) { <span class="bar-label tabular">@Formatting.Exact(d.Count)</span> }
+                    <span class="bar h-@((int)Math.Round(h)) @(isPeak ? "is-peak" : "")"></span>
+                    <span class="bar-day tabular">@d.Day.Day</span>
+                </div>
+            }
+        </div>
+        @if (showPeakNote)
+        {
+            <p class="chart-note"><span class="note-mark" aria-hidden="true"></span>@L["Chart.PeakNote", Formatting.Date(peak.Day), Formatting.Exact(peak.Count), Math.Round(peak.Count / avg, 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)]</p>
+        }
+        else if (s.Last14Days.All(d => d.Count == 0))
+        {
+            <p class="chart-note muted">@L["Chart.Empty"]</p>
+        }
+        <details class="chart-table">
+            <summary>@L["Chart.ShowTable"]</summary>
+            <table class="data-table compact">
+                <thead><tr><th scope="col">@L["Col.Date"]</th><th scope="col" class="num">@L["Chart.Count"]</th></tr></thead>
+                <tbody>
+                @foreach (var d in s.Last14Days) { <tr><td>@Formatting.Date(d.Day)</td><td class="num tabular">@d.Count</td></tr> }
+                </tbody>
+            </table>
+        </details>
+    </div>
+</section>
+
+<section class="card" aria-labelledby="responses-title">
+    <div class="list-head">
+        <h2 id="responses-title" class="section-title">@L["Dash.Responses"]</h2>
+        <form method="get" action="/Admin" class="search-form" role="search" data-live-search>
+            <label for="q" class="visually-hidden">@L["Dash.Search"]</label>
+            <div class="search-box">
+                <partial name="_Icon" model="@("search")" />
+                <input id="q" name="q" type="search" value="@Model.Search" placeholder="@L["Dash.SearchPlaceholder"]" maxlength="100" autocomplete="off" spellcheck="false" />
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm no-js-only">@L["Dash.Search"]</button>
+        </form>
+    </div>
+    <div class="recent" data-recent hidden>
+        <span class="muted small">@L["Dash.Recent"]</span>
+        <span class="recent-links" data-recent-links></span>
+    </div>
+    <template id="skeleton-rows">
+        <div class="skeleton-table" aria-hidden="true">
+            @for (var i = 0; i < 6; i++) { <div class="skeleton-row"><span></span><span></span><span></span><span></span></div> }
+        </div>
+    </template>
+    <partial name="_ResponsesTable" model="Model" />
+</section>

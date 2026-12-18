@@ -1,0 +1,51 @@
+@page
+@model SurveySystem.Web.Pages.Admin.OutboxModel
+@{
+    ViewData["Title"] = L["Outbox.Title"];
+    ViewData["NoIndex"] = true;
+    var s = Model.Summary;
+}
+<partial name="_AdminNav" />
+<header class="page-head">
+    <div><h1>@L["Outbox.Title"]</h1><p class="muted">@L["Outbox.Lead"]</p></div>
+    @if (s.Dead > 0)
+    {
+        <form method="post" asp-page-handler="Retry"><button class="btn btn-primary" type="submit"><partial name="_Icon" model="@("refresh")" /><span>@L["Outbox.RetryAll", s.Dead]</span></button></form>
+    }
+</header>
+<section class="stat-grid three" aria-label="@L["Outbox.Title"]">
+    <article class="stat card"><h2 class="stat-label">@L["Outbox.Pending"]</h2><p class="stat-value tabular" data-count="@s.Pending">@Formatting.Compact(s.Pending)</p></article>
+    <article class="stat card"><h2 class="stat-label">@L["Outbox.SentToday"]</h2><p class="stat-value tabular" data-count="@s.SentToday">@Formatting.Compact(s.SentToday)</p></article>
+    <article class="stat card @(s.Dead > 0 ? "stat-alert" : "")"><h2 class="stat-label">@L["Outbox.Dead"]</h2><p class="stat-value tabular" data-count="@s.Dead">@Formatting.Compact(s.Dead)</p>
+        <p class="stat-sub @(s.Dead > 0 ? "trend-down" : "trend-up")"><partial name="_Icon" model="@(s.Dead > 0 ? "alert" : "check-circle")" /><span>@(s.Dead > 0 ? L["Outbox.Dead.Bad"] : L["Outbox.Dead.Good"])</span></p></article>
+</section>
+<section class="card">
+    <h2 class="section-title">@L["Outbox.Problems"]</h2>
+    @if (s.Problems.Count == 0)
+    {
+        <div class="empty-state compact"><div class="empty-icon" aria-hidden="true"><partial name="_Icon" model="@("check-circle")" /></div><p class="muted">@L["Outbox.NoProblems"]</p></div>
+    }
+    else
+    {
+        <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Outbox.Problems"]">
+            <table class="data-table">
+                <thead><tr><th scope="col" class="num">#</th><th scope="col">@L["Outbox.Status"]</th><th scope="col" class="num">@L["Outbox.Attempts"]</th><th scope="col">@L["Outbox.Error"]</th><th scope="col">@L["Outbox.Next"]</th><th scope="col"><span class="visually-hidden">@L["Col.Actions"]</span></th></tr></thead>
+                <tbody>
+                @foreach (var m in s.Problems)
+                {
+                    <tr>
+                        <td class="num tabular">@m.MessageID</td>
+                        <td><span class="badge @(m.Status == 2 ? "badge-danger" : "badge-warning")">@(m.Status == 2 ? L["Outbox.State.Dead"] : L["Outbox.State.Retrying"])</span></td>
+                        <td class="num tabular">@m.Attempts</td>
+                        <td><span class="truncate wide" title="@m.LastError">@m.LastError</span></td>
+                        <td class="tabular nowrap">@(m.Status == 2 ? "—" : Formatting.DateTime(m.NextAttemptAt))</td>
+                        <td>@if (m.Status == 2) {
+                            <form method="post" asp-page-handler="Retry" asp-route-id="@m.MessageID"><button class="btn btn-ghost btn-sm" type="submit"><partial name="_Icon" model="@("refresh")" /><span>@L["Outbox.Retry"]</span></button></form>
+                        }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

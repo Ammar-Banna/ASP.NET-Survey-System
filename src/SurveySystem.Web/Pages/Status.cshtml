@@ -1,0 +1,20 @@
+@page "{code:int}"
+@{
+    var code = (int)(RouteData.Values["code"] is string s && int.TryParse(s, out var n) ? n : 500);
+    var key = code switch { 404 => "404", 429 => "429", 403 => "403", 400 => "400", _ => "Other" };
+    ViewData["Title"] = L[$"Status.{key}.Title"];
+    ViewData["NoIndex"] = true;
+    var retry = HttpContext.Response.Headers.RetryAfter.ToString();
+    var minutes = int.TryParse(retry, out var secs) ? Math.Max(1, (int)Math.Ceiling(secs / 60.0)) : (int?)null;
+}
+<section class="result-card card">
+    <div class="result-icon @(code == 429 ? "warning" : "neutral")" aria-hidden="true"><partial name="_Icon" model="@(code == 429 ? "alert" : "info")" /></div>
+    <p class="eyebrow tabular">@code</p>
+    <h1 class="balance">@L[$"Status.{key}.Title"]</h1>
+    <p class="lead">@L[$"Status.{key}.Body"]</p>
+    @if (code == 429 && minutes is not null)
+    {
+        <p class="muted">@L["Status.429.Retry", minutes]</p>
+    }
+    <p><a class="btn btn-primary" href="/">@L["Error.Page.Home"]</a></p>
+</section>
