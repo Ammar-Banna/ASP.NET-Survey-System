@@ -238,3 +238,42 @@ public class DatabaseOutageTests(SqlServerFixture sql) : IntegrationBase(sql)
         Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses WHERE Email = 'outage@example.com'"));
     }
 }
+
+public class MultiInstanceTests(SqlServerFixture sql) : IntegrationBase(sql)
+{
+    [Fact]
+    public async Task Two_instances_booting_together_on_a_fresh_database_share_one_key_ring()
+    {
+        // Found in CI: on an empty DataProtectionKeys table both instances created their own key, so a form
+        // rendered by instance A failed antiforgery validation on instance B (400) behind the load balancer.
+        var cs = await Sql.CreateDatabaseAsync();
+        using var a = new AppFactory(cs);
+        using var b = new AppFactory(cs);
+        try
+        {
+            await Task.WhenAll(Task.Run(() => a.Server), Task.Run(() => b.Server));
+
+            var ca = a.Browser();
+            var form = await ca.GetAsync("/");
+            var html = await form.Content.ReadAsStringAsync();
+            var cookies = string.Join("; ", form.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+
+            var cb = b.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+                { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+            using var post = new HttpRequestMessage(HttpMethod.Post, "/")
+            {
+                Content = Html.Form(SurveyFields(Html.SubmissionToken(html), Html.Antiforgery(html), email: "cross@example.com")),
+            };
+            post.Headers.Add("Cookie", cookies);
+            var res = await cb.SendAsync(post);
+
+            Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+            Assert.Equal(1, await a.ScalarAsync<int>("SELECT COUNT(*) FROM DataProtectionKeys"));
+        }
+        finally
+        {
+            await a.DisposeAsync(); await b.DisposeAsync();
+            await Sql.DropDatabaseAsync(cs);
+        }
+    }
+}

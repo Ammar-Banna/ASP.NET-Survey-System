@@ -69,58 +69,96 @@ public sealed class SurveyService(Db db, LookupService lookups, IOptions<SurveyO
         var sw = Stopwatch.StartNew();
         try
         {
-            await using var connection = await db.OpenAsync(ct);
-            await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(ct);
-
-            // One transaction, three set-based statements: response, all skills (OPENJSON, no N+1), outbox row.
-            var id = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
-                INSERT INTO dbo.SurveyResponses (Email, EmailNormalized, FullName, AgeID, GenderID, CountryID, SubmissionToken, ConsentVersion, ConsentAt, Culture)
-                OUTPUT INSERTED.ResponseID
-                VALUES (@Email, @EmailKey, @FullName, @AgeId, @GenderId, @CountryId, @Token, @ConsentVersion, SYSUTCDATETIME(), @Culture);
-                """,
-                new
-                {
-                    value.Email, EmailKey = InputRules.EmailKey(value.Email), value.FullName, value.AgeId, value.GenderId, value.CountryId,
-                    value.Token, options.Value.ConsentVersion, Culture = culture,
-                }, tx, cancellationToken: ct));
-
-            if (value.SkillIds.Count > 0)
-            {
-                await connection.ExecuteAsync(new CommandDefinition(
-                    "INSERT INTO dbo.ResponseSkills (ResponseID, SkillID) SELECT @id, CAST([value] AS INT) FROM OPENJSON(@skills);",
-                    new { id, skills = JsonSerializer.Serialize(value.SkillIds) }, tx, cancellationToken: ct));
-            }
-
-            await connection.ExecuteAsync(new CommandDefinition(
-                "INSERT INTO dbo.OutboxMessages (MessageType, Payload, DedupKey) VALUES ('survey-confirmation', @payload, @dedup);",
-                new
-                {
-                    payload = JsonSerializer.Serialize(new ConfirmationEmail(value.Email, value.FullName, culture, id)),
-                    dedup = $"survey-confirmation:{id}",
-                }, tx, cancellationToken: ct));
-
-            await tx.CommitAsync(ct);
+            var inserted = await InsertWithDeadlockRetryAsync(value, culture, ct);
+            if (inserted is not int id) return await AlreadyTakenAsync(value, ct);
             metrics.Submission("created");
             logger.LogInformation("Survey response {ResponseId} stored", id);
             return new SubmitResult(SubmitOutcome.Created, ResponseId: id);
         }
         catch (SqlException ex) when (Db.IsUniqueViolation(ex, out var index))
         {
-            // A replay violates BOTH unique indexes and SQL Server may report the e-mail one first,
-            // so decide by the token: if a row with this token exists, this is the same submission again.
-            if (index == "UX_SurveyResponses_SubmissionToken" || await TokenExistsAsync(value.Token, ct))
-            {
-                // Same form posted again (double click / refresh / client retry): idempotent success, no second row.
-                metrics.Submission("replayed");
-                return new SubmitResult(SubmitOutcome.Replayed);
-            }
-            metrics.Submission("duplicate");
-            return new SubmitResult(SubmitOutcome.DuplicateEmail, new Dictionary<string, string> { ["Email"] = "Error.Email.Duplicate" });
+            // Last line of defence (the unique indexes still enforce the rules if the guarded insert is ever bypassed).
+            if (index == "UX_SurveyResponses_SubmissionToken") { metrics.Submission("replayed"); return new SubmitResult(SubmitOutcome.Replayed); }
+            return await AlreadyTakenAsync(value, ct);
         }
         finally
         {
             metrics.SubmitDuration(sw.Elapsed.TotalMilliseconds);
         }
+    }
+
+    /// <summary>
+    /// Under heavy contention on the same unique key SQL Server can pick a deadlock victim (1205) instead of
+    /// reporting a duplicate (seen with 500 concurrent submissions of one e-mail). The victim's transaction was
+    /// rolled back entirely, so retrying is safe; the idempotency key keeps a retried submission from counting twice.
+    /// </summary>
+    /// <summary>The e-mail is taken: either by this very form (a replay → idempotent success) or by someone else.</summary>
+    private async Task<SubmitResult> AlreadyTakenAsync(ValidatedSurvey value, CancellationToken ct)
+    {
+        if (await TokenExistsAsync(value.Token, ct))
+        {
+            // Same form posted again (double click / refresh / client retry): idempotent success, no second row.
+            metrics.Submission("replayed");
+            return new SubmitResult(SubmitOutcome.Replayed);
+        }
+        metrics.Submission("duplicate");
+        return new SubmitResult(SubmitOutcome.DuplicateEmail, new Dictionary<string, string> { ["Email"] = "Error.Email.Duplicate" });
+    }
+
+    private async Task<int?> InsertWithDeadlockRetryAsync(ValidatedSurvey value, string culture, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await InsertAsync(value, culture, ct);
+            }
+            catch (SqlException ex) when (ex.Number == 1205 && attempt < 4)
+            {
+                metrics.Submission("deadlock-retry");
+                await Task.Delay(Random.Shared.Next(10, 40) * attempt, ct);
+            }
+        }
+    }
+
+    private async Task<int?> InsertAsync(ValidatedSurvey value, string culture, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(ct);
+
+        // One transaction, three set-based statements: response, all skills (OPENJSON, no N+1), outbox row.
+        // The NOT EXISTS probe takes an update range lock on this e-mail key FIRST, so racers for the same
+        // e-mail queue on one lock in one order (no deadlocks) and the losers see the winner's row: 0 rows inserted.
+        var inserted = await connection.ExecuteScalarAsync<int?>(new CommandDefinition("""
+            INSERT INTO dbo.SurveyResponses (Email, EmailNormalized, FullName, AgeID, GenderID, CountryID, SubmissionToken, ConsentVersion, ConsentAt, Culture)
+            OUTPUT INSERTED.ResponseID
+            SELECT @Email, @EmailKey, @FullName, @AgeId, @GenderId, @CountryId, @Token, @ConsentVersion, SYSUTCDATETIME(), @Culture
+             WHERE NOT EXISTS (SELECT 1 FROM dbo.SurveyResponses WITH (UPDLOCK, HOLDLOCK) WHERE EmailNormalized = @EmailKey);
+            """,
+            new
+            {
+                value.Email, EmailKey = InputRules.EmailKey(value.Email), value.FullName, value.AgeId, value.GenderId, value.CountryId,
+                value.Token, options.Value.ConsentVersion, Culture = culture,
+            }, tx, cancellationToken: ct));
+        if (inserted is not int id) return null; // e-mail already taken; nothing was written
+
+        if (value.SkillIds.Count > 0)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO dbo.ResponseSkills (ResponseID, SkillID) SELECT @id, CAST([value] AS INT) FROM OPENJSON(@skills);",
+                new { id, skills = JsonSerializer.Serialize(value.SkillIds) }, tx, cancellationToken: ct));
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "INSERT INTO dbo.OutboxMessages (MessageType, Payload, DedupKey) VALUES ('survey-confirmation', @payload, @dedup);",
+            new
+            {
+                payload = JsonSerializer.Serialize(new ConfirmationEmail(value.Email, value.FullName, culture, id)),
+                dedup = $"survey-confirmation:{id}",
+            }, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+        return id;
     }
 
     private async Task<bool> TokenExistsAsync(Guid token, CancellationToken ct)

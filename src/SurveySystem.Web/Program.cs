@@ -222,6 +222,7 @@ if (isCli) return await Cli.RunAsync(app, args);
 
 if (config.GetValue("Database:MigrateOnStartup", true))
     await app.Services.GetRequiredService<MigrationRunner>().MigrateAsync();
+await SharedKeyRing.EnsureAsync(app.Services, connectionString);
 await Cli.BootstrapAdminAsync(app);
 
 // ---------- Pipeline ----------
