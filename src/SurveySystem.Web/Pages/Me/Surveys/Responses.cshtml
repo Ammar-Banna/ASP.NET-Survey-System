@@ -29,7 +29,7 @@ else
                     <p class="muted small">
                         <time datetime="@r.SubmittedAt.ToString("o")">@r.SubmittedAt.ToString("g", ci) UTC</time>
                         @if (r.DurationSeconds is int d) { <span> · @L["Results.Seconds", d]</span> }
-                        @if (r.MaxScore is > 0) { <span class="badge">@L["Respond.Score", r.Score, r.MaxScore]</span> }
+                        @if (r.MaxScore is > 0) { <span class="badge">@L["Respond.Score", r.Score ?? 0, r.MaxScore]</span> }
                         @if (r.Version != s.PublishedVersion) { <span class="badge">v@(r.Version)</span> }
                     </p>
                     <form method="post" asp-page-handler="Delete" class="inline-form">

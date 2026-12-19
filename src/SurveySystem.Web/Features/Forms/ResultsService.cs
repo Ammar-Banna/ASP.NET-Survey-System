@@ -314,7 +314,7 @@ public sealed class ResultsService(Db db, SurveyStore store)
             var row = new List<string>
             {
                 meta.Id.ToString(CultureInfo.InvariantCulture), meta.At.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
-                meta.Version.ToString(CultureInfo.InvariantCulture), meta.Culture, meta.Duration?.ToString(CultureInfo.InvariantCulture) ?? "",
+                meta.Version.ToString(CultureInfo.InvariantCulture), meta.Culture ?? "", meta.Duration?.ToString(CultureInfo.InvariantCulture) ?? "",
             };
             if (askEmail) row.Add(meta.Email ?? "");
             if (quiz) row.Add(meta.Max is > 0 ? $"{meta.Score}/{meta.Max}" : "");

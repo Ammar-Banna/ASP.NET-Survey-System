@@ -8,15 +8,15 @@ namespace SurveySystem.Web.Pages.Me.Surveys;
 
 public class ShareModel(SurveyStore store, IOptions<SurveyOptions> options, IOptions<PlatformOptions> platform) : SurveyPageModel(store)
 {
-    public string Url { get; private set; } = "";
+    public string ShareUrl { get; private set; } = "";
     public string QrDataUri { get; private set; } = "";
     public int PlatformMax => platform.Value.MaxResponsesPerSurvey;
 
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken ct)
     {
         if (!await LoadAsync(id, ct)) return NotFound();
-        Url = options.Value.PublicBaseUrl.TrimEnd('/') + "/s/" + Survey.PublicId;
-        QrDataUri = Qr.DataUri(Url);
+        ShareUrl = options.Value.PublicBaseUrl.TrimEnd('/') + "/s/" + Survey.PublicId;
+        QrDataUri = Qr.DataUri(ShareUrl);
         return Page();
     }
 

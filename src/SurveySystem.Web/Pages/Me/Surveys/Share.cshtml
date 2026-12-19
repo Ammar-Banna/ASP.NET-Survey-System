@@ -24,7 +24,7 @@ else
         }
         <div class="copy-row">
             <label for="share-link" class="visually-hidden">@L["Share.Link"]</label>
-            <input id="share-link" value="@Model.Url" readonly dir="ltr" />
+            <input id="share-link" value="@Model.ShareUrl" readonly dir="ltr" />
             <button type="button" class="btn btn-primary" data-copy="#share-link" data-copied-text="@L["Dash.Copied"]"><partial name="_Icon" model="@("copy")" /><span>@L["Share.Copy"]</span></button>
         </div>
         <div class="share-qr">
@@ -37,9 +37,9 @@ else
             </div>
         </div>
         <ul class="share-apps" aria-label="@L["Share.Via"]">
-            <li><a class="btn btn-ghost btn-sm" href="https://wa.me/?text=@Uri.EscapeDataString(s.Title + " " + Model.Url)" target="_blank" rel="noopener noreferrer">WhatsApp</a></li>
-            <li><a class="btn btn-ghost btn-sm" href="https://t.me/share/url?url=@Uri.EscapeDataString(Model.Url)&amp;text=@Uri.EscapeDataString(s.Title)" target="_blank" rel="noopener noreferrer">Telegram</a></li>
-            <li><a class="btn btn-ghost btn-sm" href="mailto:?subject=@Uri.EscapeDataString(s.Title)&amp;body=@Uri.EscapeDataString(Model.Url)">@L["Share.Email"]</a></li>
+            <li><a class="btn btn-ghost btn-sm" href="https://wa.me/?text=@Uri.EscapeDataString(s.Title + " " + Model.ShareUrl)" target="_blank" rel="noopener noreferrer">WhatsApp</a></li>
+            <li><a class="btn btn-ghost btn-sm" href="https://t.me/share/url?url=@Uri.EscapeDataString(Model.ShareUrl)&amp;text=@Uri.EscapeDataString(s.Title)" target="_blank" rel="noopener noreferrer">Telegram</a></li>
+            <li><a class="btn btn-ghost btn-sm" href="mailto:?subject=@Uri.EscapeDataString(s.Title)&amp;body=@Uri.EscapeDataString(Model.ShareUrl)">@L["Share.Email"]</a></li>
         </ul>
     </section>
 
