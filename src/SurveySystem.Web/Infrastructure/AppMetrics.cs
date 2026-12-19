@@ -13,6 +13,8 @@ public sealed class AppMetrics
     private readonly Counter<long> _outbox;
     private readonly Counter<long> _rateLimited;
     private readonly Histogram<double> _submitDuration;
+    private readonly Counter<long> _accounts;
+    private readonly Counter<long> _forms;
 
     public long OutboxPending { get; set; }
     public long OutboxDead { get; set; }
@@ -26,6 +28,8 @@ public sealed class AppMetrics
         _outbox = meter.CreateCounter<long>("outbox.messages", description: "Outbox deliveries by result");
         _rateLimited = meter.CreateCounter<long>("http.rate_limited", description: "Requests rejected by rate limiting");
         _submitDuration = meter.CreateHistogram<double>("survey.submit.duration", unit: "ms", description: "Submit transaction duration");
+        _accounts = meter.CreateCounter<long>("account.events", description: "Member account events (register, verify, reset, ...)");
+        _forms = meter.CreateCounter<long>("forms.events", description: "User-built survey events (created, published, response results)");
         meter.CreateObservableGauge("outbox.pending", () => OutboxPending, description: "Messages waiting to be delivered");
         meter.CreateObservableGauge("outbox.dead", () => OutboxDead, description: "Messages that exhausted retries (dead letters)");
     }
@@ -35,5 +39,7 @@ public sealed class AppMetrics
     public void Cache(string cache, bool hit) => _cache.Add(1, new("cache", cache), new("result", hit ? "hit" : "miss"));
     public void Outbox(string result) => _outbox.Add(1, new KeyValuePair<string, object?>("result", result));
     public void RateLimited(string policy) => _rateLimited.Add(1, new KeyValuePair<string, object?>("policy", policy));
+    public void Account(string evt) => _accounts.Add(1, new KeyValuePair<string, object?>("event", evt));
+    public void Forms(string evt) => _forms.Add(1, new KeyValuePair<string, object?>("event", evt));
     public void SubmitDuration(double ms) => _submitDuration.Record(ms);
 }

@@ -5,7 +5,7 @@ using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Pages;
 
-public class IndexModel(SurveyService survey, LookupService lookups, SurveySystem.Web.Infrastructure.AppMetrics metrics, ILogger<IndexModel> logger) : PageModel
+public class SkillsModel(SurveyService survey, LookupService lookups, SurveySystem.Web.Infrastructure.AppMetrics metrics, ILogger<SkillsModel> logger) : PageModel
 {
     [BindProperty] public SurveyInput Input { get; set; } = new();
     public Lookups Data { get; private set; } = null!;

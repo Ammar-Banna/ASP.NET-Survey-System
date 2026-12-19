@@ -24,11 +24,11 @@ public class SurveySubmissionTests(SqlServerFixture sql) : IntegrationBase(sql)
     public async Task Replaying_the_same_form_is_idempotent()
     {
         var client = App.Browser();
-        var (html, af) = await Html.GetFormAsync(client, "/");
+        var (html, af) = await Html.GetFormAsync(client, "/skills");
         var token = Html.SubmissionToken(html);
         var fields = SurveyFields(token, af, skills: ["2"]);
-        var first = await client.PostAsync("/", Html.Form(fields));
-        var second = await client.PostAsync("/", Html.Form(fields)); // double click / refresh / client retry
+        var first = await client.PostAsync("/skills", Html.Form(fields));
+        var second = await client.PostAsync("/skills", Html.Form(fields)); // double click / refresh / client retry
         Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, second.StatusCode);   // same success for the user
         Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses"));
@@ -39,9 +39,9 @@ public class SurveySubmissionTests(SqlServerFixture sql) : IntegrationBase(sql)
     public async Task Concurrent_replays_of_one_token_create_exactly_one_row()
     {
         var client = App.Browser();
-        var (html, af) = await Html.GetFormAsync(client, "/");
+        var (html, af) = await Html.GetFormAsync(client, "/skills");
         var fields = SurveyFields(Html.SubmissionToken(html), af);
-        var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => client.PostAsync("/", Html.Form(fields))));
+        var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => client.PostAsync("/skills", Html.Form(fields))));
         Assert.All(results, r => Assert.Equal(HttpStatusCode.Redirect, r.StatusCode));
         Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses"));
     }
@@ -102,9 +102,9 @@ public class SurveySubmissionTests(SqlServerFixture sql) : IntegrationBase(sql)
     public async Task Unknown_lookup_ids_are_rejected()
     {
         var client = App.Browser();
-        var (html, af) = await Html.GetFormAsync(client, "/");
+        var (html, af) = await Html.GetFormAsync(client, "/skills");
         var f = SurveyFields(Html.SubmissionToken(html), af, country: "9999", skills: ["999"]);
-        var res = await client.PostAsync("/", Html.Form(f));
+        var res = await client.PostAsync("/skills", Html.Form(f));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
         Assert.Equal(0, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses"));
     }
@@ -113,8 +113,8 @@ public class SurveySubmissionTests(SqlServerFixture sql) : IntegrationBase(sql)
     public async Task Post_without_antiforgery_token_is_rejected()
     {
         var client = App.Browser();
-        await client.GetAsync("/");
-        var res = await client.PostAsync("/", Html.Form(("Input.Email", "x@example.com")));
+        await client.GetAsync("/skills");
+        var res = await client.PostAsync("/skills", Html.Form(("Input.Email", "x@example.com")));
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         Assert.Equal(0, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses"));
     }
@@ -123,10 +123,10 @@ public class SurveySubmissionTests(SqlServerFixture sql) : IntegrationBase(sql)
     public async Task Arabic_ui_renders_rtl_and_stores_culture()
     {
         var client = App.Browser();
-        var (_, af) = await Html.GetFormAsync(client, "/");
+        var (_, af) = await Html.GetFormAsync(client, "/skills");
         var sw = await client.PostAsync("/culture", Html.Form(("__RequestVerificationToken", af), ("culture", "ar"), ("returnUrl", "/")));
         Assert.Equal(HttpStatusCode.Redirect, sw.StatusCode);
-        var html = await client.GetStringAsync("/");
+        var html = await client.GetStringAsync("/skills");
         Assert.Contains("dir=\"rtl\"", html);
         Assert.Contains("lang=\"ar\"", html);
         Assert.Contains("أخبرنا عن مهاراتك", html);

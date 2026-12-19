@@ -1,0 +1,76 @@
+@page "/Me/Surveys/{id:int}/Share"
+@model SurveySystem.Web.Pages.Me.Surveys.ShareModel
+@using SurveySystem.Web.Features.Forms
+@{ ViewData["Title"] = L["Me.Tab.Share"] + " · " + Model.Survey.Title; var s = Model.Survey; }
+<partial name="_SurveyNav" model="s" />
+
+@if (s.PublishedVersion is null)
+{
+    <section class="card empty-state">
+        <div class="empty-icon" aria-hidden="true"><partial name="_Icon" model="@("send")" /></div>
+        <h2>@L["Share.NotPublished.Title"]</h2>
+        <p class="muted">@L["Share.NotPublished.Body"]</p>
+        <p><a class="btn btn-primary" href="/Me/Surveys/@s.SurveyID/Edit">@L["Me.Tab.Edit"]</a></p>
+    </section>
+}
+else
+{
+<div class="two-col">
+    <section class="card share-card" aria-labelledby="link-title">
+        <h2 id="link-title" class="section-title"><partial name="_Icon" model="@("share")" />@L["Share.Link"]</h2>
+        @if (s.Status == SurveyStatus.Suspended)
+        {
+            <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L["Share.Suspended"]</p></div>
+        }
+        <div class="copy-row">
+            <label for="share-link" class="visually-hidden">@L["Share.Link"]</label>
+            <input id="share-link" value="@Model.ShareUrl" readonly dir="ltr" />
+            <button type="button" class="btn btn-primary" data-copy="#share-link" data-copied-text="@L["Dash.Copied"]"><partial name="_Icon" model="@("copy")" /><span>@L["Share.Copy"]</span></button>
+        </div>
+        <div class="share-qr">
+            <img class="qr" src="@Model.QrDataUri" alt="@L["Share.QrAlt"]" width="200" height="200" />
+            <div class="stack">
+                <p class="small muted">@L["Share.QrHint"]</p>
+                <a class="btn btn-secondary btn-sm" href="@Model.QrDataUri" download="survey-@(s.PublicId)-qr.svg"><partial name="_Icon" model="@("download")" /><span>@L["Share.DownloadQr"]</span></a>
+                <a class="btn btn-ghost btn-sm" href="/s/@s.PublicId" target="_blank" rel="noopener"><partial name="_Icon" model="@("eye")" /><span>@L["Share.Open"]</span></a>
+                <a class="btn btn-ghost btn-sm" href="/s/@s.PublicId/live" target="_blank" rel="noopener"><partial name="_Icon" model="@("monitor")" /><span>@L["Share.LiveWall"]</span></a>
+            </div>
+        </div>
+        <ul class="share-apps" aria-label="@L["Share.Via"]">
+            <li><a class="btn btn-ghost btn-sm" href="https://wa.me/?text=@Uri.EscapeDataString(s.Title + " " + Model.ShareUrl)" target="_blank" rel="noopener noreferrer">WhatsApp</a></li>
+            <li><a class="btn btn-ghost btn-sm" href="https://t.me/share/url?url=@Uri.EscapeDataString(Model.ShareUrl)&amp;text=@Uri.EscapeDataString(s.Title)" target="_blank" rel="noopener noreferrer">Telegram</a></li>
+            <li><a class="btn btn-ghost btn-sm" href="mailto:?subject=@Uri.EscapeDataString(s.Title)&amp;body=@Uri.EscapeDataString(Model.ShareUrl)">@L["Share.Email"]</a></li>
+        </ul>
+    </section>
+
+    <section class="card" aria-labelledby="settings-title">
+        <h2 id="settings-title" class="section-title"><partial name="_Icon" model="@("settings")" />@L["Share.Collecting"]</h2>
+        @if (s.Status is SurveyStatus.Open or SurveyStatus.Closed)
+        {
+            <form method="post" asp-page-handler="Toggle" class="toggle-row">
+                <div>
+                    <p class="label">@(s.Status == SurveyStatus.Open ? L["Share.AcceptingOn"] : L["Share.AcceptingOff"])</p>
+                    <p class="hint">@(s.Status == SurveyStatus.Open ? L["Share.AcceptingOnHint"] : L["Share.AcceptingOffHint"])</p>
+                </div>
+                <input type="hidden" name="open" value="@(s.Status == SurveyStatus.Open ? "false" : "true")" />
+                <button type="submit" class="btn @(s.Status == SurveyStatus.Open ? "btn-secondary" : "btn-primary") btn-sm">@(s.Status == SurveyStatus.Open ? L["Share.Close"] : L["Share.Reopen"])</button>
+            </form>
+        }
+        <form method="post" asp-page-handler="Settings" class="stack">
+            <div class="field">
+                <label for="MaxResponses">@L["Share.MaxResponses"] <span class="optional">@L["Field.Optional"]</span></label>
+                <input id="MaxResponses" name="MaxResponses" type="number" min="1" max="@Model.PlatformMax" value="@s.MaxResponses" class="input-short" aria-describedby="max-hint" />
+                <p class="hint" id="max-hint">@L["Share.MaxHint", Model.PlatformMax]</p>
+            </div>
+            <div class="field">
+                <label for="CloseAt">@L["Share.CloseAt"] <span class="optional">@L["Field.Optional"]</span></label>
+                <input id="CloseAt" name="CloseAt" type="datetime-local" value="@(s.CloseAt?.ToString("yyyy-MM-ddTHH:mm"))" data-utc="@(s.CloseAt is null ? null : s.CloseAt.Value.ToString("yyyy-MM-ddTHH:mm") + "Z")" class="input-short" aria-describedby="close-hint" />
+                <input type="hidden" name="Offset" value="0" data-tz-offset />
+                <p class="hint" id="close-hint">@L["Share.CloseHint"]</p>
+            </div>
+            <label class="check-line"><input type="checkbox" name="PublicResults" value="true" @(s.PublicResults ? "checked" : "") /> <span>@L["Share.PublicResults"]<span class="hint">@L["Share.PublicResultsHint"]</span></span></label>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">@L["Share.Save"]</button></div>
+        </form>
+    </section>
+</div>
+}

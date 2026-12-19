@@ -10,7 +10,7 @@ public class LoginModel(AdminUserService users, AuditLog audit) : PageModel
     [BindProperty] public string? Password { get; set; }
     public bool Failed { get; private set; }
 
-    public IActionResult OnGet() => User.Identity?.IsAuthenticated == true ? LocalRedirect("/Admin") : Page();
+    public IActionResult OnGet() => Kinds.IsAdmin(User) ? LocalRedirect("/Admin") : Page();
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {

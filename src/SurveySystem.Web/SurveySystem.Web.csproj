@@ -12,6 +12,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Data\Migrations\*.sql" />
     <EmbeddedResource Include="Localization\Strings-*.json" />
+    <EmbeddedResource Include="Features\Forms\Templates\*.json" />
+    <Content Remove="Features\Forms\Templates\*.json" />
     <Content Remove="Localization\Strings-*.json" />
     <InternalsVisibleTo Include="SurveySystem.Tests" />
   </ItemGroup>

@@ -1,0 +1,171 @@
+@using SurveySystem.Web.Features.Forms
+@model (QuestionResult R, string Culture, string? FilterBase, int Responses)
+@{
+    var r = Model.R; var q = r.Question; var def = r.Definition; var c = Model.Culture;
+    var ci = c == "ar" ? System.Globalization.CultureInfo.GetCultureInfo("ar") : System.Globalization.CultureInfo.GetCultureInfo("en");
+    string W(double pct) => "w-" + Math.Clamp((int)Math.Round(pct), 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    string H(double pct) => "h-" + Math.Clamp((int)Math.Round(pct), 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    string N(decimal? d) => d is null ? "—" : d.Value.ToString("0.##", ci);
+    string P(double d) => d.ToString("0", ci) + "%";
+    var titleId = "r-" + q.Key;
+    var canFilter = Model.FilterBase is not null && (QuestionTypes.CanBranch(q.Type) || q.Type == QuestionTypes.Multi);
+}
+<article class="card result-q" aria-labelledby="@titleId" id="res-@q.Key">
+    <header class="result-q-head">
+        <h3 id="@titleId" dir="auto">@def.T(q.Title, c)</h3>
+        <p class="muted small">
+            @L["Results.Answered", r.Answered, Model.Responses]
+            @if (r.Retired) { <span class="badge badge-warning">@L["Results.Retired"]</span> }
+            <span class="badge">@L[$"Builder.Type.{q.Type}"]</span>
+        </p>
+    </header>
+
+    @if (r.Answered == 0)
+    {
+        <p class="muted empty-line">@L["Results.NoAnswers"]</p>
+    }
+    else if (r.Options.Count > 0)
+    {
+        var max = r.Options.Max(o => o.Count);
+        <ul class="hbars">
+            @foreach (var o in r.Options)
+            {
+                <li class="hbar @(o.Count == max && max > 0 ? "is-top" : "")" title="@o.Label: @o.Count (@P(o.Percent))">
+                    <span class="hbar-label" dir="auto">
+                        @if (o.Correct && def.Settings.Quiz) { <partial name="_Icon" model="@("check-circle")" /><span class="visually-hidden">@L["Respond.Correct"]</span> }
+                        @if (canFilter) { <a href="@(Model.FilterBase)fq=@q.Key&amp;fo=@o.Key" title="@L["Results.FilterBy"]">@o.Label</a> } else { @o.Label }
+                    </span>
+                    <span class="hbar-track" aria-hidden="true"><span class="hbar-fill @W(o.Percent)"></span></span>
+                    <span class="hbar-value tabular">@o.Count.ToString(ci) <span class="muted">· @P(o.Percent)</span></span>
+                </li>
+            }
+        </ul>
+        @if (def.Settings.Quiz && q.Options.Any(o => o.Correct) && q.Type != QuestionTypes.Multi)
+        {
+            <p class="small muted">@L["Results.CorrectRate", P(100.0 * r.CorrectCount / Math.Max(1, r.Answered))]</p>
+        }
+    }
+    else if (r.Nps is { } nps)
+    {
+        var total = Math.Max(1, nps.Detractors + nps.Passives + nps.Promoters);
+        <div class="nps-score">
+            <p class="stat-value tabular">@nps.Score.ToString(ci)</p>
+            <p class="muted small">@L["Results.NpsScore"]</p>
+        </div>
+        <div class="stack-bar" role="img" aria-label="@L["Results.NpsBreakdown", nps.Detractors, nps.Passives, nps.Promoters]">
+            <span class="seg seg-det @W(100.0 * nps.Detractors / total)"></span><span class="seg seg-pas @W(100.0 * nps.Passives / total)"></span><span class="seg seg-pro @W(100.0 * nps.Promoters / total)"></span>
+        </div>
+        <ul class="legend small">
+            <li><span class="key seg-det" aria-hidden="true"></span>@L["Results.Detractors"] (0–6) <strong class="tabular">@nps.Detractors</strong></li>
+            <li><span class="key seg-pas" aria-hidden="true"></span>@L["Results.Passives"] (7–8) <strong class="tabular">@nps.Passives</strong></li>
+            <li><span class="key seg-pro" aria-hidden="true"></span>@L["Results.Promoters"] (9–10) <strong class="tabular">@nps.Promoters</strong></li>
+        </ul>
+    }
+    @if (r.Answered > 0 && r.Distribution.Count > 0 && q.Type is QuestionTypes.Scale or QuestionTypes.Rating or QuestionTypes.Emoji or QuestionTypes.Nps)
+    {
+        var max = Math.Max(1, r.Distribution.Max(d => d.Count));
+        <p class="result-big"><span class="tabular">@N(r.Average)</span> <span class="muted small">@L["Results.Average"] · @L["Results.Median"] @N(r.Median)</span></p>
+        <div class="vbars" data-cols="@r.Distribution.Count">
+            @foreach (var d in r.Distribution)
+            {
+                var label = q.Type == QuestionTypes.Emoji ? SurveySystem.Web.Pages.Shared.FormView.Emoji[(int)d.Value - 1] : N(d.Value);
+                <div class="vbar-col" title="@label: @d.Count">
+                    <span class="vbar-value tabular">@(d.Count > 0 ? d.Count.ToString(ci) : "")</span>
+                    <span class="vbar-area"><span class="vbar @H(100.0 * d.Count / max)"></span></span>
+                    <span class="vbar-label">@label</span>
+                </div>
+            }
+        </div>
+    }
+    else if (r.Answered > 0 && q.Type is QuestionTypes.Number or QuestionTypes.Slider)
+    {
+        <dl class="mini-stats">
+            <div><dt>@L["Results.Average"]</dt><dd class="tabular">@N(r.Average)</dd></div>
+            <div><dt>@L["Results.Median"]</dt><dd class="tabular">@N(r.Median)</dd></div>
+            <div><dt>@L["Results.Min"]</dt><dd class="tabular">@N(r.Min)</dd></div>
+            <div><dt>@L["Results.Max"]</dt><dd class="tabular">@N(r.Max)</dd></div>
+        </dl>
+        @if (r.Distribution.Count is > 1 and <= 12)
+        {
+            var max = r.Distribution.Max(d => d.Count);
+            <ul class="hbars compact">
+                @foreach (var d in r.Distribution)
+                {
+                    <li class="hbar"><span class="hbar-label tabular">@N(d.Value)</span><span class="hbar-track" aria-hidden="true"><span class="hbar-fill @W(100.0 * d.Count / max)"></span></span><span class="hbar-value tabular">@d.Count.ToString(ci)</span></li>
+                }
+            </ul>
+        }
+    }
+    else if (r.Answered > 0 && r.Matrix.Count > 0)
+    {
+        <div class="table-scroll">
+            <table class="data-table compact heat">
+                <thead><tr><th scope="col"><span class="visually-hidden">@L["Results.Row"]</span></th>@foreach (var o in q.Options) { <th scope="col" class="num">@def.T(o.Label, c)</th> }</tr></thead>
+                <tbody>
+                    @foreach (var row in q.Rows)
+                    {
+                        var counts = r.Matrix.GetValueOrDefault(row.Key) ?? new();
+                        var rowTotal = Math.Max(1, counts.Values.Sum());
+                        <tr>
+                            <th scope="row">@def.T(row.Label, c)</th>
+                            @foreach (var o in q.Options)
+                            {
+                                var n = counts.GetValueOrDefault(o.Key);
+                                var level = (int)Math.Ceiling(5.0 * n / rowTotal);
+                                <td class="num heat-@level" title="@P(100.0 * n / rowTotal)">@n.ToString(ci)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (r.Answered > 0 && r.Ranking.Count > 0)
+    {
+        var n = q.Options.Count;
+        <ol class="hbars ranked">
+            @foreach (var x in r.Ranking)
+            {
+                var strength = x.AverageRank <= 0 ? 0 : 100.0 * (n + 1 - x.AverageRank) / n;
+                <li class="hbar" title="@L["Results.AvgRank"] @x.AverageRank.ToString("0.0", ci)">
+                    <span class="hbar-label" dir="auto">@x.Label</span>
+                    <span class="hbar-track" aria-hidden="true"><span class="hbar-fill @W(strength)"></span></span>
+                    <span class="hbar-value tabular">@x.AverageRank.ToString("0.0", ci) <span class="muted">· @L["Results.FirstPlace", x.FirstPlace]</span></span>
+                </li>
+            }
+        </ol>
+        <p class="small muted">@L["Results.RankNote"]</p>
+    }
+    else if (r.Answered > 0 && r.Duel.Count > 0)
+    {
+        <ol class="hbars ranked">
+            @foreach (var x in r.Duel)
+            {
+                <li class="hbar" title="@x.Wins / @x.Appearances">
+                    <span class="hbar-label" dir="auto">@x.Label</span>
+                    <span class="hbar-track" aria-hidden="true"><span class="hbar-fill @W(x.WinRate)"></span></span>
+                    <span class="hbar-value tabular">@P(x.WinRate) <span class="muted">· @L["Results.Wins", x.Wins, x.Appearances]</span></span>
+                </li>
+            }
+        </ol>
+        <p class="small muted">@L["Results.DuelNote"]</p>
+    }
+    @if (r.Words.Count > 0)
+    {
+        <div class="word-cloud" aria-label="@L["Results.Words"]" role="list">
+            @foreach (var w in r.Words.OrderBy(w => w.Word, StringComparer.Ordinal))
+            {
+                <span role="listitem" class="word word-@w.Weight" title="@w.Count">@w.Word</span>
+            }
+        </div>
+    }
+    @if (r.RecentTexts.Count > 0)
+    {
+        <details class="disclosure" open="@(r.Words.Count == 0)">
+            <summary>@L["Results.Latest"]</summary>
+            <ul class="quotes">
+                @foreach (var t in r.RecentTexts) { <li class="pre-line">@t</li> }
+            </ul>
+        </details>
+    }
+</article>

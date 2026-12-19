@@ -2,9 +2,10 @@
     var culture = Loc.CurrentCulture;
     var other = culture == "ar" ? "en" : "ar";
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
-    var isAdmin = User.Identity?.IsAuthenticated == true;
+    var isAdmin = SurveySystem.Web.Features.Admin.Kinds.IsAdmin(User);
+    var isMember = SurveySystem.Web.Features.Admin.Kinds.IsMember(User);
     var path = Context.Request.Path.Value ?? "/";
-    string Current(string p) => (p == "/" ? path is "/" or "/Index" or "/Thanks" : path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? "page" : "false";
+    string Current(string p) => (p == "/" ? path is "/" or "/Index" : path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? "page" : "false";
 }
 <!DOCTYPE html>
 <html lang="@culture" dir="@(Loc.IsRtl ? "rtl" : "ltr")">
@@ -30,11 +31,30 @@
                 <span>@L["App.Name"]</span>
             </a>
             <nav class="site-nav" aria-label="@L["Nav.Label"]">
-                <a href="/" aria-current="@Current("/")">@L["Nav.Survey"]</a>
-                <a href="/About" aria-current="@Current("/About")">@L["Nav.About"]</a>
-                <a href="/Privacy" aria-current="@Current("/Privacy")">@L["Nav.Privacy"]</a>
-                <a href="/Admin" aria-current="@Current("/Admin")">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a>
+                <a href="/" aria-current="@Current("/")">@L["Nav.Home"]</a>
+                @if (isMember)
+                {
+                    <a href="/Me" aria-current="@Current("/Me")">@L["Nav.MySurveys"]</a>
+                }
+                else if (isAdmin)
+                {
+                    <a href="/Admin" aria-current="@Current("/Admin")">@L["Nav.Dashboard"]</a>
+                }
+                else
+                {
+                    <a href="/Account/Login" aria-current="@Current("/Account/Login")">@L["Nav.SignIn"]</a>
+                    <a href="/Account/Register" class="nav-cta" aria-current="@Current("/Account/Register")">@L["Nav.Register"]</a>
+                }
             </nav>
+            @if (isMember)
+            {
+                <div class="account-menu">
+                    <a class="btn btn-ghost btn-sm btn-icon" href="/Me/Settings" aria-label="@L["Settings.Title"]" title="@L["Settings.Title"]"><partial name="_Icon" model="@("settings")" /></a>
+                    <form method="post" action="/Account/Logout" class="inline-form" asp-antiforgery="true">
+                        <button type="submit" class="btn btn-ghost btn-sm btn-icon" aria-label="@L["Nav.SignOut"]" title="@L["Nav.SignOut"]"><partial name="_Icon" model="@("logout")" /></button>
+                    </form>
+                </div>
+            }
             <form method="post" action="/culture" class="lang-switch" asp-antiforgery="true">
                 <input type="hidden" name="culture" value="@other" />
                 <input type="hidden" name="returnUrl" value="@returnUrl" />
@@ -58,7 +78,7 @@
     <footer class="site-footer">
         <div class="wrap footer-inner">
             <p>© @DateTime.UtcNow.Year @L["App.Name"]</p>
-            <p><a href="/Privacy">@L["Nav.Privacy"]</a> · <a href="/About">@L["Nav.About"]</a></p>
+            <p><a href="/Privacy">@L["Nav.Privacy"]</a> · <a href="/About">@L["Nav.About"]</a> · <a href="/skills">@L["Nav.Survey"]</a> · <a href="/Admin">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a></p>
         </div>
     </footer>
     <script src="~/js/site.js" asp-append-version="true" defer></script>

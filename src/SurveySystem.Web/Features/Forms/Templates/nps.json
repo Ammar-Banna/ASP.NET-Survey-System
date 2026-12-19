@@ -1,0 +1,87 @@
+{
+ "id": "nps",
+ "icon": "gauge",
+ "name": {
+  "en": "Customer loyalty (NPS)",
+  "ar": "ولاء العملاء (NPS)"
+ },
+ "summary": {
+  "en": "The classic 0–10 question plus a follow-up that uses their score.",
+  "ar": "السؤال الكلاسيكي من 0 إلى 10 مع متابعة تستخدم درجتهم."
+ },
+ "definition": {
+  "v": 1,
+  "primary": "en",
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "title": {
+   "en": "Quick question about us",
+   "ar": "سؤال سريع عنّا"
+  },
+  "description": {
+   "en": "Under a minute.",
+   "ar": "أقل من دقيقة."
+  },
+  "settings": {
+   "quiz": false,
+   "dedup": "none",
+   "showProgress": true,
+   "accent": "teal"
+  },
+  "sections": [
+   {
+    "key": "s1",
+    "questions": [
+     {
+      "key": "nps",
+      "type": "nps",
+      "title": {
+       "en": "How likely are you to recommend us to a friend or colleague?",
+       "ar": "ما احتمال أن توصي بنا لصديق أو زميل؟"
+      },
+      "required": true,
+      "minLabel": {
+       "en": "Not at all",
+       "ar": "مستبعد جداً"
+      },
+      "maxLabel": {
+       "en": "Extremely likely",
+       "ar": "محتمل جداً"
+      }
+     },
+     {
+      "key": "why",
+      "type": "long_text",
+      "title": {
+       "en": "What is the main reason for your score of {{q:nps}}?",
+       "ar": "ما السبب الرئيسي لإعطائنا الدرجة {{q:nps}}؟"
+      },
+      "required": false
+     },
+     {
+      "key": "slider",
+      "type": "slider",
+      "title": {
+       "en": "How much of your work do you do with our product?",
+       "ar": "ما نسبة عملك التي تنجزها بمنتجنا؟"
+      },
+      "required": false,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "minLabel": {
+       "en": "None",
+       "ar": "لا شيء"
+      },
+      "maxLabel": {
+       "en": "All of it",
+       "ar": "كله"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

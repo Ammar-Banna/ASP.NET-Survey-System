@@ -37,6 +37,14 @@ Modules talk through plain C# classes in one process. There is no shared mutable
 
 ---
 
+## Survey platform (members build their own surveys)
+
+- **Definition as a document, answers as rows.** A survey is a JSON definition (sections → questions → options, bilingual texts, settings) validated by `DefinitionValidator` (lenient for drafts, strict for publishing). Publishing copies it into an immutable `SurveyVersions` row; each response records its version, so editing a live survey never corrupts earlier answers and retired questions stay in the results. Answers are normalised into `FormAnswers` (question, option, row, number, text), so every chart is one grouped SQL query, and a cross-filter is one extra `EXISTS`.
+- **One page, server-authoritative branching.** The answer page renders every section; `respond.js` turns it into a stepper with progress, piping, sliders, drag-to-rank and one-at-a-time duels. Without JavaScript it still works: the server recomputes the path from the posted answers, enforces "required" only on visited sections and discards answers to skipped ones.
+- **Builder.** A vanilla-JS editor (`builder.js`) over a small JSON API (`GET/PUT /Me/api/surveys/{id}/draft`) with debounced autosave, optimistic concurrency, undo, and inline validation issues mapped back to the question.
+- **Limits in the database, not just the UI.** The per-account quota (4) and per-survey response caps are enforced inside transactions so they hold under parallel requests.
+- **Privacy by default.** Results are private unless the owner opts in; the live wall never shows raw text; respondents need no account; browser dedup stores only a per-survey hash.
+
 ## The 15 scalability topics: decisions
 
 **Now** = implemented and tested. **Deferred** = designed, with a trigger that says when. **No** = not needed, with the reason.

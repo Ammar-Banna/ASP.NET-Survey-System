@@ -1,0 +1,56 @@
+@page "/Me/Surveys/{id:int}/Responses"
+@model SurveySystem.Web.Pages.Me.Surveys.ResponsesModel
+@{
+    ViewData["Title"] = L["Me.Tab.Responses"] + " · " + Model.Survey.Title;
+    var ci = System.Globalization.CultureInfo.CurrentCulture;
+    var s = Model.Survey;
+}
+<partial name="_SurveyNav" model="s" />
+<div class="list-head">
+    <h2 class="section-title">@L["Me.Tab.Responses"] <span class="muted tabular">(@Model.Total.ToString(ci))</span></h2>
+    @if (Model.Total > 0) { <a class="btn btn-secondary btn-sm" href="/Me/Surveys/@s.SurveyID/export" download><partial name="_Icon" model="@("download")" /><span>@L["Dash.Export"]</span></a> }
+</div>
+@if (Model.Items.Count == 0)
+{
+    <section class="card empty-state">
+        <div class="empty-icon" aria-hidden="true"><partial name="_Icon" model="@("inbox")" /></div>
+        <h2>@L["Responses.Empty.Title"]</h2>
+        <p class="muted">@L["Results.NoneYet"]</p>
+    </section>
+}
+else
+{
+    <div class="response-list">
+        @foreach (var r in Model.Items)
+        {
+            <article class="card response-card" aria-labelledby="resp-@r.ResponseID">
+                <header class="response-head">
+                    <h3 id="resp-@r.ResponseID">#@r.ResponseID</h3>
+                    <p class="muted small">
+                        <time datetime="@r.SubmittedAt.ToString("o")">@r.SubmittedAt.ToString("g", ci) UTC</time>
+                        @if (r.DurationSeconds is int d) { <span> · @L["Results.Seconds", d]</span> }
+                        @if (r.MaxScore is > 0) { <span class="badge">@L["Respond.Score", r.Score ?? 0, r.MaxScore]</span> }
+                        @if (r.Version != s.PublishedVersion) { <span class="badge">v@(r.Version)</span> }
+                    </p>
+                    <form method="post" asp-page-handler="Delete" class="inline-form">
+                        <input type="hidden" name="responseId" value="@r.ResponseID" />
+                        <input type="hidden" name="p" value="@Model.PageNumber" />
+                        <button type="submit" class="btn btn-ghost btn-sm btn-danger-ghost hold-button" data-hold-to-confirm="900" aria-label="@L["Responses.Delete", r.ResponseID]" title="@L["Responses.DeleteHold"]"><span class="hold-fill" aria-hidden="true"></span><partial name="_Icon" model="@("trash")" /></button>
+                    </form>
+                </header>
+                <dl class="summary-list">
+                    @if (r.Email is not null) { <div><dt>@L["Field.Email"]</dt><dd dir="ltr">@r.Email</dd></div> }
+                    @foreach (var (title, value) in r.Answers)
+                    {
+                        <div><dt>@title</dt><dd class="pre-line">@(value.Length > 0 ? value : "—")</dd></div>
+                    }
+                </dl>
+            </article>
+        }
+    </div>
+    <nav class="pager" aria-label="@L["Dash.Pagination"]">
+        @if (Model.PageNumber > 1) { <a class="btn btn-secondary btn-sm" href="?p=@(Model.PageNumber - 1)">@L["Dash.Prev"]</a> }
+        <span class="muted small">@L["Dash.PageOf", Model.PageNumber, Model.Pages]</span>
+        @if (Model.PageNumber < Model.Pages) { <a class="btn btn-secondary btn-sm" href="?p=@(Model.PageNumber + 1)">@L["Dash.Next"]</a> }
+    </nav>
+}

@@ -1,0 +1,21 @@
+@page
+@model SurveySystem.Web.Pages.Account.CheckEmailModel
+@{ ViewData["Title"] = L["Account.Check.Title"]; }
+<section class="result-card card" aria-labelledby="check-title">
+    <div class="result-icon neutral delight" aria-hidden="true"><partial name="_Icon" model="@("mail")" /></div>
+    <h1 id="check-title">@L["Account.Check.Title"]</h1>
+    <p class="lead">@(Model.Email is null ? L["Account.Check.LeadGeneric"] : L["Account.Check.Lead", Model.Email])</p>
+    <p class="muted small">@L["Account.Check.Spam"]</p>
+    @if (Model.Resent)
+    {
+        <div class="notice notice-info" role="status"><partial name="_Icon" model="@("check")" /><p>@L["Account.Check.Resent"]</p></div>
+    }
+    <form method="post" class="stack resend-form" data-busy-form>
+        <div class="field">
+            <label for="Email">@L["Field.Email"]</label>
+            <input id="Email" name="Email" type="email" value="@Model.Email" autocomplete="email" maxlength="254" required />
+        </div>
+        <button type="submit" class="btn btn-secondary" data-busy-text="@L["Account.Check.Resending"]"><span class="btn-label">@L["Account.Check.Resend"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+    </form>
+    <p class="auth-switch"><a href="/Account/Login">@L["Account.Login.Submit"]</a></p>
+</section>

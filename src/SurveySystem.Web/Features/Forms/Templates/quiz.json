@@ -1,0 +1,213 @@
+{
+ "id": "quiz",
+ "icon": "award",
+ "name": {
+  "en": "Web security quiz",
+  "ar": "اختبار أمن الويب"
+ },
+ "summary": {
+  "en": "Quiz mode: points, instant score and an explanation for each answer.",
+  "ar": "وضع الاختبار: نقاط، ونتيجة فورية، وشرح لكل إجابة."
+ },
+ "definition": {
+  "v": 1,
+  "primary": "en",
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "title": {
+   "en": "Web security basics",
+   "ar": "أساسيات أمن الويب"
+  },
+  "description": {
+   "en": "Five questions. Your score appears right after you submit.",
+   "ar": "خمسة أسئلة. ستظهر نتيجتك فور الإرسال."
+  },
+  "settings": {
+   "quiz": true,
+   "dedup": "browser",
+   "showProgress": true,
+   "accent": "violet"
+  },
+  "sections": [
+   {
+    "key": "s1",
+    "questions": [
+     {
+      "key": "q1",
+      "type": "single",
+      "title": {
+       "en": "Which header stops other sites from framing your page?",
+       "ar": "أي ترويسة تمنع المواقع الأخرى من تضمين صفحتك في إطار؟"
+      },
+      "required": true,
+      "points": 2,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "X-Frame-Options",
+         "ar": "X-Frame-Options"
+        },
+        "correct": true
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "X-Powered-By",
+         "ar": "X-Powered-By"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Accept-Language",
+         "ar": "Accept-Language"
+        }
+       }
+      ],
+      "explanation": {
+       "en": "X-Frame-Options (or CSP frame-ancestors) blocks clickjacking.",
+       "ar": "X-Frame-Options (أو frame-ancestors في CSP) يمنع هجمات الـ clickjacking."
+      }
+     },
+     {
+      "key": "q2",
+      "type": "single",
+      "title": {
+       "en": "How should passwords be stored?",
+       "ar": "كيف يجب تخزين كلمات المرور؟"
+      },
+      "required": true,
+      "points": 2,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Encrypted with AES",
+         "ar": "مشفّرة بـ AES"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Hashed with a slow, salted algorithm",
+         "ar": "مجزّأة بخوارزمية بطيئة مع ملح"
+        },
+        "correct": true
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Base64",
+         "ar": "Base64"
+        }
+       }
+      ],
+      "explanation": {
+       "en": "Use a slow salted hash (PBKDF2, bcrypt, Argon2); encryption can be reversed.",
+       "ar": "استخدم تجزئة بطيئة مع ملح (PBKDF2 أو bcrypt أو Argon2)؛ التشفير يمكن عكسه."
+      }
+     },
+     {
+      "key": "q3",
+      "type": "multi",
+      "title": {
+       "en": "Which of these help against XSS?",
+       "ar": "أي مما يلي يساعد ضد XSS؟"
+      },
+      "required": true,
+      "points": 3,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Output encoding",
+         "ar": "ترميز المخرجات"
+        },
+        "correct": true
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Content-Security-Policy",
+         "ar": "سياسة أمان المحتوى CSP"
+        },
+        "correct": true
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Longer passwords",
+         "ar": "كلمات مرور أطول"
+        }
+       }
+      ],
+      "explanation": {
+       "en": "Encoding output and a strict CSP both stop injected scripts.",
+       "ar": "ترميز المخرجات وسياسة CSP صارمة يمنعان تنفيذ السكربتات المحقونة."
+      }
+     },
+     {
+      "key": "q4",
+      "type": "dropdown",
+      "title": {
+       "en": "What does CSRF abuse?",
+       "ar": "ماذا يستغل هجوم CSRF؟"
+      },
+      "required": true,
+      "points": 1,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "The browser sending cookies automatically",
+         "ar": "إرسال المتصفح للكوكيز تلقائياً"
+        },
+        "correct": true
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Weak TLS ciphers",
+         "ar": "ضعف خوارزميات TLS"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "SQL syntax",
+         "ar": "صياغة SQL"
+        }
+       }
+      ],
+      "explanation": {
+       "en": "Anti-forgery tokens and SameSite cookies defend against it.",
+       "ar": "رموز مكافحة التزوير وكوكيز SameSite تحمي منه."
+      }
+     },
+     {
+      "key": "q5",
+      "type": "scale",
+      "title": {
+       "en": "How confident were you in your answers?",
+       "ar": "ما مدى ثقتك في إجاباتك؟"
+      },
+      "required": false,
+      "min": 1,
+      "max": 5,
+      "minLabel": {
+       "en": "Guessing",
+       "ar": "تخمين"
+      },
+      "maxLabel": {
+       "en": "Certain",
+       "ar": "متأكد"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

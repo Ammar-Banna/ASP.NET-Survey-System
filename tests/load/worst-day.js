@@ -34,11 +34,11 @@ export const options = {
 };
 
 export function submit() { submitSurvey(); }
-export function read() { check(http.get(`${BASE}/`, { tags: { name: "GET /" } }), { "form 200": (r) => r.status === 200 }); }
+export function read() { check(http.get(`${BASE}/skills`, { tags: { name: "GET /skills" } }), { "form 200": (r) => r.status === 200 }); }
 export function admin() { dashboard(); }
 
 export function race() {
-  const html = http.get(`${BASE}/`, { tags: { name: "GET /" } }).body || "";
+  const html = http.get(`${BASE}/skills`, { tags: { name: "GET /skills" } }).body || "";
   const email = `race.${__VU}.${__ITER}.${Date.now()}@example.com`;
   const body = {
     __RequestVerificationToken: hidden(html, "__RequestVerificationToken"),
@@ -46,7 +46,7 @@ export function race() {
     "Input.Email": email, "Input.FullName": "Race Condition", "Input.AgeId": "3", "Input.GenderId": "1",
     "Input.CountryId": "1", "Input.SkillIds": "2", "Input.Consent": "true",
   };
-  const req = { method: "POST", url: `${BASE}/`, body, params: { redirects: 0, tags: { name: "POST / (race)" } } };
+  const req = { method: "POST", url: `${BASE}/skills`, body, params: { redirects: 0, tags: { name: "POST /skills (race)" } } };
   const responses = http.batch([req, req, req, req, req]);
   raceAttempts.add(1);
   // Every copy must land on /Thanks (the replay is answered as success), none may error.

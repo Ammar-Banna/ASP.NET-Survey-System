@@ -1,0 +1,37 @@
+@page
+@model SurveySystem.Web.Pages.Account.RegisterModel
+@{ ViewData["Title"] = L["Account.Register.Title"]; }
+<section class="auth-card card" aria-labelledby="reg-title">
+    <div class="auth-icon" aria-hidden="true"><partial name="_Icon" model="@("sparkle")" /></div>
+    <h1 id="reg-title">@L["Account.Register.Title"]</h1>
+    <p class="muted">@L["Account.Register.Lead", Model.MaxSurveys]</p>
+    @if (!Model.RegistrationOpen)
+    {
+        <div class="notice notice-info" role="status"><partial name="_Icon" model="@("info")" /><p>@L["Account.Register.Closed"]</p></div>
+    }
+    else
+    {
+    <form method="post" class="stack" data-busy-form novalidate>
+        <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+        @* Honeypot: invisible to people, irresistible to naive bots. *@
+        <div class="hp" aria-hidden="true"><label for="Website">Website</label><input id="Website" name="Website" tabindex="-1" autocomplete="off" /></div>
+        <div class="field">
+            <label for="DisplayName">@L["Account.DisplayName"]</label>
+            <input id="DisplayName" name="DisplayName" value="@Model.DisplayName" autocomplete="name" maxlength="80" required aria-invalid="@(Model.Error("DisplayName") is null ? "false" : "true")" aria-describedby="DisplayName-error" />
+            <p class="field-error" id="DisplayName-error" hidden="@(Model.Error("DisplayName") is null)">@(Model.Error("DisplayName") is { } e1 ? L[e1] : "")</p>
+        </div>
+        <div class="field">
+            <label for="Email">@L["Field.Email"]</label>
+            <input id="Email" name="Email" type="email" value="@Model.Email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required aria-invalid="@(Model.Error("Email") is null ? "false" : "true")" aria-describedby="Email-hint Email-error" />
+            <p class="hint" id="Email-hint">@L["Account.EmailHint"]</p>
+            <p class="field-error" id="Email-error" hidden="@(Model.Error("Email") is null)">@(Model.Error("Email") is { } e2 ? L[e2] : "")</p>
+        </div>
+        <partial name="_PasswordField" model="@(("Password", "Login.Password", "new-password", Model.Error("Password"), true))" />
+        <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Account.Register.Busy"]">
+            <span class="btn-label">@L["Account.Register.Submit"]</span><span class="btn-progress" aria-hidden="true"></span>
+        </button>
+        <p class="hint">@L["Account.Register.Terms.Before"] <a href="/Privacy">@L["Field.Consent.Link"]</a>@L["Field.Consent.After"]</p>
+    </form>
+    }
+    <p class="auth-switch">@L["Account.HaveAccount"] <a href="/Account/Login">@L["Account.Login.Submit"]</a></p>
+</section>

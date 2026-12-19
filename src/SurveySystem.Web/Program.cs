@@ -15,7 +15,9 @@ using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using SurveySystem.Web.Features.Accounts;
 using SurveySystem.Web.Features.Admin;
+using SurveySystem.Web.Features.Forms;
 using SurveySystem.Web.Features.Notifications;
 using SurveySystem.Web.Features.Survey;
 using SurveySystem.Web.Infrastructure;
@@ -38,6 +40,7 @@ builder.Services.Configure<RateLimitingOptions>(config.GetSection("RateLimiting"
 builder.Services.Configure<SecurityOptions>(config.GetSection("Security"));
 builder.Services.Configure<EmailOptions>(config.GetSection("Email"));
 builder.Services.Configure<OutboxOptions>(config.GetSection("Outbox"));
+builder.Services.Configure<PlatformOptions>(config.GetSection("Platform"));
 var security = config.GetSection("Security").Get<SecurityOptions>() ?? new SecurityOptions();
 var rateLimits = config.GetSection("RateLimiting").Get<RateLimitingOptions>() ?? new RateLimitingOptions();
 var cookieSecure = security.CookieSecure == "SameAsRequest" ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
@@ -55,6 +58,12 @@ builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddSingleton<ResponsesRepository>();
 builder.Services.AddScoped<AuditLog>();
 builder.Services.AddScoped<OutboxAdmin>();
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<SurveyStore>();
+builder.Services.AddScoped<ResponseService>();
+builder.Services.AddScoped<ResultsService>();
+builder.Services.AddScoped<PlatformAdmin>();
+builder.Services.AddSingleton<Templates>();
 builder.Services.AddSingleton<IEmailSender>(sp => config["Email:Provider"] switch
 {
     "Smtp" => ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp),
@@ -85,22 +94,54 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.SecurePolicy = cookieSecure;
         o.ExpireTimeSpan = TimeSpan.FromMinutes(30);
         o.SlidingExpiration = true;
-        o.LoginPath = "/Admin/Login";
-        o.AccessDeniedPath = "/Admin/Login";
+        o.LoginPath = "/Account/Login";
+        o.AccessDeniedPath = "/Account/Login";
+        // Each area sends people to its own sign-in page (platform admins vs members).
+        static string LoginFor(HttpRequest r) => r.Path.StartsWithSegments("/Admin") ? "/Admin/Login" : "/Account/Login";
+        o.Events.OnRedirectToLogin = ctx =>
+        {
+            var target = LoginFor(ctx.Request) + "?ReturnUrl=" + Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString);
+            if (ctx.Request.Path.StartsWithSegments("/Me/api")) ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            else ctx.Response.Redirect(target);
+            return Task.CompletedTask;
+        };
+        o.Events.OnRedirectToAccessDenied = ctx =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/Me/api")) ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            else ctx.Response.Redirect(LoginFor(ctx.Request) + "?ReturnUrl=" + Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString));
+            return Task.CompletedTask;
+        };
         o.Events.OnValidatePrincipal = async ctx =>
         {
             var id = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
             var stamp = ctx.Principal?.FindFirstValue("stamp");
-            var users = ctx.HttpContext.RequestServices.GetRequiredService<AdminUserService>();
-            var user = int.TryParse(id, out var uid) ? await users.FindAsync(uid) : null;
-            if (user is null || user.SecurityStamp.ToString() != stamp)
+            var valid = false;
+            if (int.TryParse(id, out var uid))
+            {
+                if (ctx.Principal!.HasClaim(Kinds.Claim, Kinds.Member))
+                {
+                    var account = await ctx.HttpContext.RequestServices.GetRequiredService<AccountService>().FindAsync(uid);
+                    valid = account is { IsDisabled: false, EmailVerifiedAt: not null } && account.SecurityStamp.ToString() == stamp;
+                }
+                else
+                {
+                    var user = await ctx.HttpContext.RequestServices.GetRequiredService<AdminUserService>().FindAsync(uid);
+                    valid = user is not null && user.SecurityStamp.ToString() == stamp;
+                }
+            }
+            if (!valid)
             {
                 ctx.RejectPrincipal();
                 await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+{
+    // Cookies issued before accounts existed carry no kind claim: they were admin cookies.
+    o.AddPolicy(Kinds.AdminPolicy, p => p.RequireAuthenticatedUser().RequireAssertion(c => !c.User.HasClaim(Kinds.Claim, Kinds.Member)));
+    o.AddPolicy(Kinds.MemberPolicy, p => p.RequireAuthenticatedUser().RequireClaim(Kinds.Claim, Kinds.Member));
+});
 builder.Services.AddAntiforgery(o =>
 {
     o.Cookie.Name = cookiePrefix + "af";
@@ -116,7 +157,8 @@ builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o
 
 builder.Services.AddRazorPages(o =>
 {
-    o.Conventions.AuthorizeFolder("/Admin");
+    o.Conventions.AuthorizeFolder("/Admin", Kinds.AdminPolicy);
+    o.Conventions.AuthorizeFolder("/Me", Kinds.MemberPolicy);
     o.Conventions.AllowAnonymousToPage("/Admin/Login");
     o.Conventions.AllowAnonymousToPage("/Admin/TwoFactor");
 });
@@ -163,6 +205,10 @@ builder.Services.AddRateLimiter(o =>
             { PermitLimit = rateLimits.SubmitPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }),
         "login" => RateLimitPartition.GetFixedWindowLimiter("l:" + ClientKey(ctx), _ => new FixedWindowRateLimiterOptions
             { PermitLimit = rateLimits.LoginPer15Minutes, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 }),
+        "account" => RateLimitPartition.GetFixedWindowLimiter("a:" + ClientKey(ctx), _ => new FixedWindowRateLimiterOptions
+            { PermitLimit = rateLimits.AccountPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }),
+        "respond" => RateLimitPartition.GetFixedWindowLimiter("r:" + ClientKey(ctx), _ => new FixedWindowRateLimiterOptions
+            { PermitLimit = rateLimits.RespondPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }),
         _ => RateLimitPartition.GetNoLimiter("none"),
     });
     o.GlobalLimiter = PartitionedRateLimiter.CreateChained(general, sensitive);
@@ -266,7 +312,15 @@ app.MapPost("/Admin/Logout", async (HttpContext ctx, AuditLog audit) =>
     await audit.WriteAsync(ctx.User.Identity?.Name, "logout");
     await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.LocalRedirect("/Admin/Login");
-}).RequireAuthorization();
+}).RequireAuthorization(Kinds.AdminPolicy);
+
+app.MapPost("/Account/Logout", async (HttpContext ctx) =>
+{
+    await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.LocalRedirect("/");
+}).RequireAuthorization(Kinds.MemberPolicy);
+
+app.MapFormsEndpoints();
 
 app.MapGet("/Admin/Export", async (HttpContext ctx, ResponsesRepository repo, AuditLog audit) =>
 {
@@ -279,7 +333,7 @@ app.MapGet("/Admin/Export", async (HttpContext ctx, ResponsesRepository repo, Au
     await foreach (var r in repo.StreamAllAsync(Loc.CurrentCulture, ctx.RequestAborted))
         await writer.WriteAsync(Csv.Line(r.ResponseID.ToString(CultureInfo.InvariantCulture), r.FullName, r.Email, r.Gender, r.Age, r.Country, r.Skills,
             r.SubmissionDate.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
-}).RequireAuthorization();
+}).RequireAuthorization(Kinds.AdminPolicy);
 
 await app.RunAsync();
 return 0;
@@ -294,8 +348,13 @@ static string? SensitivePolicy(HttpRequest r)
 {
     if (!HttpMethods.IsPost(r.Method)) return null;
     var p = r.Path.Value?.TrimEnd('/') ?? "";
-    if (p is "" or "/Index") return "submit";
-    if (p.StartsWith("/Admin/Login", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Admin/TwoFactor", StringComparison.OrdinalIgnoreCase)) return "login";
+    if (p.Equals("/skills", StringComparison.OrdinalIgnoreCase)) return "submit";
+    if (p.StartsWith("/Admin/Login", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Admin/TwoFactor", StringComparison.OrdinalIgnoreCase) ||
+        p.StartsWith("/Account/Login", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/TwoFactor", StringComparison.OrdinalIgnoreCase)) return "login";
+    if (p.StartsWith("/Account/Register", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/Forgot", StringComparison.OrdinalIgnoreCase) ||
+        p.StartsWith("/Account/CheckEmail", StringComparison.OrdinalIgnoreCase) ||
+        (p.StartsWith("/s/", StringComparison.OrdinalIgnoreCase) && p.EndsWith("/report", StringComparison.OrdinalIgnoreCase))) return "account";
+    if (p.StartsWith("/s/", StringComparison.OrdinalIgnoreCase)) return "respond";
     return null;
 }
 

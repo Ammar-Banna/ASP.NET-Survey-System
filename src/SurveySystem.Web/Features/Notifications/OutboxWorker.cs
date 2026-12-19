@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
 using Dapper;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
+using SurveySystem.Web.Features.Accounts;
 using SurveySystem.Web.Features.Survey;
 using SurveySystem.Web.Infrastructure;
 using SurveySystem.Web.Localization;
@@ -24,8 +26,10 @@ public sealed class OutboxWorker(
     IOptions<EmailOptions> emailOptions,
     IOptions<SurveyOptions> surveyOptions,
     AppMetrics metrics,
+    Microsoft.AspNetCore.DataProtection.IDataProtectionProvider dataProtection,
     ILogger<OutboxWorker> logger) : BackgroundService
 {
+    private readonly Microsoft.AspNetCore.DataProtection.IDataProtector accountLinks = dataProtection.CreateProtector("SurveySystem.Account.MailLink.v1");
     private readonly CircuitBreakerStateProvider _breakerState = new();
     private ResiliencePipeline? _pipeline;
 
@@ -144,19 +148,44 @@ public sealed class OutboxWorker(
 
     private OutgoingEmail Compose(ClaimedMessage message)
     {
+        var e = emailOptions.Value;
+        var domain = e.FromAddress.Contains('@') ? e.FromAddress[(e.FromAddress.IndexOf('@') + 1)..] : "localhost";
+        var messageId = $"{message.DedupKey.Replace(':', '-')}@{domain}";
+        var signature = $"{e.FromName}" + (string.IsNullOrWhiteSpace(e.SenderPostalAddress) ? "" : "\n" + e.SenderPostalAddress);
+        var baseUrl = surveyOptions.Value.PublicBaseUrl.TrimEnd('/');
+
+        if (message.MessageType is "account-verify" or "account-exists" or "password-reset")
+        {
+            var account = JsonSerializer.Deserialize<AccountEmail>(message.Payload)!;
+            var ac = account.Culture == "ar" ? "ar" : "en";
+            var (subjectKey, bodyKey, footerKey) = message.MessageType switch
+            {
+                "account-verify" => ("Email.Verify.Subject", "Email.Verify.Body", "Email.Verify.Footer"),
+                "account-exists" => ("Email.Exists.Subject", "Email.Exists.Body", "Email.Exists.Footer"),
+                _ => ("Email.Reset.Subject", "Email.Reset.Body", "Email.Reset.Footer"),
+            };
+            // The link was encrypted when queued; only the app (not a database reader) can turn it back into a usable URL.
+            var link = baseUrl + accountLinks.Unprotect(account.ProtectedLink);
+            var text = string.Join("\n\n",
+                loc.Get(ac, "Email.Hello").Replace("{0}", account.Name, StringComparison.Ordinal),
+                loc.Get(ac, bodyKey),
+                link,
+                loc.Get(ac, footerKey),
+                signature);
+            return new OutgoingEmail(account.To, loc.Get(ac, subjectKey), text, messageId);
+        }
+
         if (message.MessageType != "survey-confirmation")
             throw new InvalidOperationException($"Unknown outbox message type '{message.MessageType}'.");
         var payload = JsonSerializer.Deserialize<ConfirmationEmail>(message.Payload)!;
         var c = payload.Culture == "ar" ? "ar" : "en";
-        var e = emailOptions.Value;
         var body = string.Join("\n\n",
             loc.Get(c, "Email.Greeting").Replace("{0}", payload.Name, StringComparison.Ordinal),
             loc.Get(c, "Email.Body"),
             loc.Get(c, "Email.WhyReceived"),
-            loc.Get(c, "Email.Privacy").Replace("{0}", surveyOptions.Value.PublicBaseUrl.TrimEnd('/') + "/Privacy", StringComparison.Ordinal),
-            $"{e.FromName}" + (string.IsNullOrWhiteSpace(e.SenderPostalAddress) ? "" : "\n" + e.SenderPostalAddress));
-        var domain = e.FromAddress.Contains('@') ? e.FromAddress[(e.FromAddress.IndexOf('@') + 1)..] : "localhost";
-        return new OutgoingEmail(payload.To, loc.Get(c, "Email.Subject"), body, $"{message.DedupKey.Replace(':', '-')}@{domain}");
+            loc.Get(c, "Email.Privacy").Replace("{0}", baseUrl + "/Privacy", StringComparison.Ordinal),
+            signature);
+        return new OutgoingEmail(payload.To, loc.Get(c, "Email.Subject"), body, messageId);
     }
 
     private sealed record ClaimedMessage(long MessageID, string MessageType, string Payload, int Attempts, string DedupKey);

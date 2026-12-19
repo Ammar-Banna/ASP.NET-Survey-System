@@ -22,7 +22,7 @@ public sealed class Db(IConfiguration configuration)
         indexName = null;
         if (ex.Number is not (2601 or 2627)) return false;
         var msg = ex.Message;
-        foreach (var name in new[] { "UX_SurveyResponses_EmailNormalized", "UX_SurveyResponses_SubmissionToken", "UX_AdminUsers_NormalizedUserName", "UX_Outbox_DedupKey" })
+        foreach (var name in new[] { "UX_SurveyResponses_EmailNormalized", "UX_SurveyResponses_SubmissionToken", "UX_AdminUsers_NormalizedUserName", "UX_Outbox_DedupKey", "UX_Accounts_EmailNormalized", "UX_FormResponses_Token", "UX_FormResponses_Dedup", "UX_Surveys_PublicId" })
         {
             if (msg.Contains(name, StringComparison.Ordinal)) { indexName = name; break; }
         }

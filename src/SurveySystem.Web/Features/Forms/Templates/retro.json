@@ -1,0 +1,137 @@
+{
+ "id": "retro",
+ "icon": "swords",
+ "name": {
+  "en": "Team retro: this or that",
+  "ar": "مراجعة الفريق: هذا أم ذاك"
+ },
+ "summary": {
+  "en": "Pairwise duels and drag-to-rank to find the team's real priorities.",
+  "ar": "مقارنات ثنائية وترتيب بالسحب لاكتشاف أولويات الفريق الحقيقية."
+ },
+ "definition": {
+  "v": 1,
+  "primary": "en",
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "title": {
+   "en": "Sprint retrospective",
+   "ar": "مراجعة نهاية السبرنت"
+  },
+  "description": {
+   "en": "Anonymous. Pick fast, trust your gut.",
+   "ar": "مجهولة الهوية. اختر بسرعة وثق بحدسك."
+  },
+  "settings": {
+   "quiz": false,
+   "dedup": "none",
+   "showProgress": true,
+   "accent": "amber"
+  },
+  "sections": [
+   {
+    "key": "s1",
+    "questions": [
+     {
+      "key": "duel",
+      "type": "duel",
+      "title": {
+       "en": "Which should we improve first?",
+       "ar": "ما الذي يجب أن نحسّنه أولاً؟"
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Code review speed",
+         "ar": "سرعة مراجعة الكود"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Test coverage",
+         "ar": "تغطية الاختبارات"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Meeting load",
+         "ar": "كثرة الاجتماعات"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Documentation",
+         "ar": "التوثيق"
+        }
+       }
+      ]
+     },
+     {
+      "key": "rank",
+      "type": "ranking",
+      "title": {
+       "en": "Rank what went well this sprint",
+       "ar": "رتّب ما سار بشكل جيد في هذا السبرنت"
+      },
+      "required": false,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Teamwork",
+         "ar": "العمل الجماعي"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Delivery",
+         "ar": "التسليم"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Quality",
+         "ar": "الجودة"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Learning",
+         "ar": "التعلّم"
+        }
+       }
+      ]
+     },
+     {
+      "key": "energy",
+      "type": "emoji",
+      "title": {
+       "en": "Your energy level this sprint",
+       "ar": "مستوى طاقتك في هذا السبرنت"
+      },
+      "required": false
+     },
+     {
+      "key": "kudos",
+      "type": "short_text",
+      "title": {
+       "en": "Shout-out to someone who helped you",
+       "ar": "اشكر شخصاً ساعدك"
+      },
+      "required": false
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,190 @@
+@using SurveySystem.Web.Features.Forms
+@using SurveySystem.Web.Pages.Shared
+@model (FormView View, FormQuestion Q, int Number)
+@{
+    var v = Model.View; var q = Model.Q; var key = q.Key;
+    var field = FormLogic.Field(key);
+    var id = "f-" + key;
+    var error = v.Error(key);
+    var describedBy = $"{id}-desc {id}-error";
+    var invalid = error is null ? "false" : "true";
+    var req = q.Required ? "true" : "false";
+    var minL = v.T(q.MinLabel); var maxL = v.T(q.MaxLabel);
+}
+@functions {
+    static string Num(decimal d) => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+}
+@if (q.Type == QuestionTypes.Statement)
+{
+    <div class="q q-statement" id="q-@key" data-q="@key" data-type="statement">
+        <h3 class="q-title">@v.Piped(q.Title)</h3>
+        @if (q.Description is { IsEmpty: false }) { <p class="q-desc">@v.Piped(q.Description)</p> }
+    </div>
+    return;
+}
+@{
+    var useLabel = q.Type is QuestionTypes.ShortText or QuestionTypes.LongText or QuestionTypes.Email or QuestionTypes.Number or QuestionTypes.Date or QuestionTypes.Dropdown or QuestionTypes.Slider;
+}
+<div class="q" id="q-@key" data-q="@key" data-type="@q.Type" data-required="@req" aria-invalid="@invalid">
+    @if (useLabel)
+    {
+        <label class="q-title" for="@id"><span class="q-num" aria-hidden="true">@Model.Number</span><span dir="auto">@v.Piped(q.Title)</span>@if (q.Required) {<span class="req" aria-hidden="true"> *</span>}</label>
+    }
+    else
+    {
+        <p class="q-title" id="@id-title"><span class="q-num" aria-hidden="true">@Model.Number</span><span dir="auto">@v.Piped(q.Title)</span>@if (q.Required) {<span class="req" aria-hidden="true"> *</span>}</p>
+    }
+    <p class="q-desc" dir="auto" id="@id-desc" hidden="@(q.Description is null || q.Description.IsEmpty)">@v.Piped(q.Description)</p>
+
+    @switch (q.Type)
+    {
+        case QuestionTypes.ShortText:
+            <input id="@id" name="@field" value="@v.Value(field)" maxlength="@FormLogic.MaxShortText" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" autocomplete="off" />
+            break;
+        case QuestionTypes.LongText:
+            <textarea id="@id" name="@field" rows="4" maxlength="2000" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" data-counter>@v.Value(field)</textarea>
+            break;
+        case QuestionTypes.Email:
+            <input id="@id" name="@field" type="email" value="@v.Value(field)" maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" />
+            break;
+        case QuestionTypes.Number:
+            <input id="@id" name="@field" type="text" inputmode="decimal" value="@v.Value(field)" maxlength="20" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" class="input-short" />
+            break;
+        case QuestionTypes.Date:
+            <input id="@id" name="@field" type="date" value="@v.Value(field)" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" class="input-short" />
+            break;
+        case QuestionTypes.Dropdown:
+            <select id="@id" name="@field" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" data-branch>
+                <option value="">@L["Field.Choose"]</option>
+                @foreach (var o in q.Options)
+                {
+                    <option value="@o.Key" selected="@v.Has(field, o.Key)" data-goto="@o.Goto">@v.T(o.Label)</option>
+                }
+            </select>
+            break;
+        case QuestionTypes.Single:
+            <div class="choice-list" role="radiogroup" aria-labelledby="@id-title" aria-describedby="@describedBy" aria-required="@req">
+                @foreach (var o in q.Options)
+                {
+                    <label class="choice"><input type="radio" name="@field" value="@o.Key" checked="@v.Has(field, o.Key)" data-goto="@o.Goto" data-branch /><span class="choice-mark" aria-hidden="true"></span><span dir="auto">@v.T(o.Label)</span></label>
+                }
+            </div>
+            break;
+        case QuestionTypes.Multi:
+            <div class="choice-list" role="group" aria-labelledby="@id-title" aria-describedby="@describedBy">
+                @foreach (var o in q.Options)
+                {
+                    <label class="choice choice-check"><input type="checkbox" name="@field" value="@o.Key" checked="@v.Has(field, o.Key)" /><span class="choice-mark" aria-hidden="true"></span><span dir="auto">@v.T(o.Label)</span></label>
+                }
+            </div>
+            @if (q.MinPicks is > 0 || q.MaxPicks is not null)
+            {
+                <p class="hint">@(q.MinPicks is > 0 && q.MaxPicks is not null ? L["Respond.PickBetween", q.MinPicks, q.MaxPicks] : q.MaxPicks is not null ? L["Respond.PickUpTo", q.MaxPicks] : L["Respond.PickAtLeast", q.MinPicks!])</p>
+            }
+            break;
+        case QuestionTypes.Scale:
+        case QuestionTypes.Nps:
+            <div class="scale @(q.Type == QuestionTypes.Nps ? "scale-nps" : "")" role="radiogroup" aria-labelledby="@id-title" aria-describedby="@describedBy" aria-required="@req">
+                <div class="scale-options">
+                    @for (var n = q.RangeMin; n <= q.ScaleMax; n++)
+                    {
+                        var val = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        <label class="scale-option"><input type="radio" name="@field" value="@val" checked="@v.Has(field, val)" /><span>@n</span></label>
+                    }
+                </div>
+                @if (minL.Length > 0 || maxL.Length > 0)
+                {
+                    <div class="scale-labels" aria-hidden="true"><span>@minL</span><span>@maxL</span></div>
+                }
+            </div>
+            break;
+        case QuestionTypes.Rating:
+            <div class="rating" role="radiogroup" aria-labelledby="@id-title" aria-describedby="@describedBy" aria-required="@req">
+                @for (var n = q.ScaleMax; n >= 1; n--)
+                {
+                    var val = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    <input type="radio" id="@id-@n" name="@field" value="@val" checked="@v.Has(field, val)" />
+                    <label for="@id-@n" title="@L["Respond.Stars", n]"><partial name="_Icon" model="@("star")" /><span class="visually-hidden">@L["Respond.Stars", n]</span></label>
+                }
+            </div>
+            break;
+        case QuestionTypes.Emoji:
+            <div class="emoji-scale" role="radiogroup" aria-labelledby="@id-title" aria-describedby="@describedBy" aria-required="@req">
+                @for (var n = 1; n <= 5; n++)
+                {
+                    var val = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    <label class="emoji-option" title="@L[$"Respond.Mood.{n}"]"><input type="radio" name="@field" value="@val" checked="@v.Has(field, val)" /><span class="emoji" aria-hidden="true">@FormView.Emoji[n - 1]</span><span class="visually-hidden">@L[$"Respond.Mood.{n}"]</span></label>
+                }
+            </div>
+            break;
+        case QuestionTypes.Slider:
+            <div class="slider" data-slider data-min="@Num(q.SliderMin)" data-max="@Num(q.SliderMax)" data-step="@Num(q.SliderStep)">
+                <input id="@id" name="@field" type="text" inputmode="decimal" value="@v.Value(field)" class="input-short" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy @id-range" />
+                <p class="hint" id="@id-range">@L["Respond.Range", Num(q.SliderMin), Num(q.SliderMax)]</p>
+                @if (minL.Length > 0 || maxL.Length > 0)
+                {
+                    <div class="scale-labels" aria-hidden="true"><span>@minL</span><span>@maxL</span></div>
+                }
+            </div>
+            break;
+        case QuestionTypes.Matrix:
+            <div class="matrix-wrap">
+                <table class="matrix" aria-labelledby="@id-title" aria-describedby="@describedBy">
+                    <thead><tr><td></td>@foreach (var o in q.Options) { <th scope="col">@v.T(o.Label)</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var r in q.Rows)
+                        {
+                            var rf = FormLogic.Field(key, r.Key);
+                            <tr>
+                                <th scope="row" id="@id-@r.Key">@v.T(r.Label)</th>
+                                @foreach (var o in q.Options)
+                                {
+                                    <td data-label="@v.T(o.Label)"><label class="matrix-cell"><input type="radio" name="@rf" value="@o.Key" checked="@v.Has(rf, o.Key)" /><span class="visually-hidden">@v.T(r.Label): @v.T(o.Label)</span></label></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            break;
+        case QuestionTypes.Ranking:
+            <ol class="ranking" data-ranking data-up="@L["Respond.MoveUp"]" data-down="@L["Respond.MoveDown"]" aria-labelledby="@id-title" aria-describedby="@describedBy @id-rhint">
+                @foreach (var o in q.Options)
+                {
+                    var rf = FormLogic.Field(key, o.Key);
+                    <li class="rank-item" data-option="@o.Key">
+                        <span class="rank-grip" aria-hidden="true"><partial name="_Icon" model="@("grip")" /></span>
+                        <label for="@id-@o.Key" class="rank-label" dir="auto">@v.T(o.Label)</label>
+                        <select id="@id-@o.Key" name="@rf" class="rank-select">
+                            <option value="">—</option>
+                            @for (var n = 1; n <= q.Options.Count; n++)
+                            {
+                                var val = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                <option value="@val" selected="@v.Has(rf, val)">@n</option>
+                            }
+                        </select>
+                    </li>
+                }
+            </ol>
+            <p class="hint" id="@id-rhint"><span class="no-js-only">@L["Respond.RankHintNoJs"]</span><span class="js-only">@L["Respond.RankHint"]</span></p>
+            break;
+        case QuestionTypes.Duel:
+            var pairs = FormLogic.DuelPairs(q);
+            <div class="duels" data-duels aria-describedby="@describedBy">
+                @for (var i = 0; i < pairs.Count; i++)
+                {
+                    var (a, b) = pairs[i];
+                    var df = FormLogic.Field(key, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    <fieldset class="duel" data-duel="@i">
+                        <legend class="visually-hidden">@L["Respond.DuelOf", i + 1, pairs.Count]</legend>
+                        <label class="duel-option"><input type="radio" name="@df" value="@a.Key" checked="@v.Has(df, a.Key)" /><span dir="auto">@v.T(a.Label)</span></label>
+                        <span class="duel-vs" aria-hidden="true">@L["Respond.Or"]</span>
+                        <label class="duel-option"><input type="radio" name="@df" value="@b.Key" checked="@v.Has(df, b.Key)" /><span dir="auto">@v.T(b.Label)</span></label>
+                    </fieldset>
+                }
+                <p class="duel-progress hint js-only" aria-live="polite" data-duel-progress data-template="@L["Respond.DuelProgress"]"></p>
+            </div>
+            break;
+    }
+    <p class="field-error" id="@id-error" hidden="@(error is null)" data-msg-required="@L["Respond.Error.Required"]">@(error is null ? "" : L[error])</p>
+</div>

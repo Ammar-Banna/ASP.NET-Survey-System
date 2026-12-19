@@ -1,0 +1,79 @@
+@page
+@model SurveySystem.Web.Pages.Me.SettingsModel
+@{ ViewData["Title"] = L["Settings.Title"]; }
+<a class="back-link" href="/Me"><partial name="_Icon" model="@("chevron")" /><span>@L["Me.Title"]</span></a>
+<div class="page-intro"><h1>@L["Settings.Title"]</h1><p class="lead">@Model.Account.Email</p></div>
+<partial name="_Flash" />
+<div class="two-col">
+    <section class="card" aria-labelledby="profile-title">
+        <h2 id="profile-title" class="section-title"><partial name="_Icon" model="@("users")" />@L["Settings.Profile"]</h2>
+        <form method="post" asp-page-handler="Profile" class="stack">
+            <div class="field">
+                <label for="DisplayName">@L["Account.DisplayName"]</label>
+                <input id="DisplayName" name="DisplayName" value="@Model.Account.DisplayName" maxlength="80" required aria-invalid="@(Model.ProfileError is null ? "false" : "true")" aria-describedby="DisplayName-error" />
+                <p class="field-error" id="DisplayName-error" hidden="@(Model.ProfileError is null)">@(Model.ProfileError is null ? "" : L[Model.ProfileError])</p>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">@L["Share.Save"]</button></div>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="pw-title">
+        <h2 id="pw-title" class="section-title"><partial name="_Icon" model="@("key")" />@L["Security.ChangePassword"]</h2>
+        <form method="post" asp-page-handler="Password" class="stack" data-busy-form>
+            <div class="field">
+                <label for="current">@L["Security.Current"]</label>
+                <input id="current" name="current" type="password" autocomplete="current-password" maxlength="128" required />
+            </div>
+            <partial name="/Pages/Account/_PasswordField.cshtml" model="@(("next", "Security.New", "new-password", Model.PasswordError, true))" />
+            <div class="form-actions"><button type="submit" class="btn btn-primary" data-busy-text="@L["Login.Busy"]"><span class="btn-label">@L["Security.ChangePassword"]</span><span class="btn-progress" aria-hidden="true"></span></button></div>
+        </form>
+    </section>
+</div>
+
+<section class="card" aria-labelledby="tf-title">
+    <h2 id="tf-title" class="section-title"><partial name="_Icon" model="@("shield")" />@L["Security.TwoFactor"]
+        @if (Model.Account.TwoFactorEnabled) { <span class="badge badge-success">@L["Security.On"]</span> } else { <span class="badge">@L["Security.Off"]</span> }</h2>
+    @if (Model.TwoFactorError is not null)
+    {
+        <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L[Model.TwoFactorError]</p></div>
+    }
+    @if (Model.PendingSecretToken is not null)
+    {
+        <ol class="steps">
+            <li>@L["Security.Step1"]</li>
+            <li>@L["Security.Step2"]<img class="qr" src="@Model.QrSvgDataUri" alt="@L["Security.QrAlt"]" width="200" height="200" /><p class="small">@L["Security.Manual"] <code class="manual-key">@Model.ManualKey</code></p></li>
+            <li>@L["Security.Step3"]</li>
+        </ol>
+        <form method="post" asp-page-handler="ConfirmTwoFactor" class="stack narrow-form">
+            <input type="hidden" name="token" value="@Model.PendingSecretToken" />
+            <div class="field"><label for="code">@L["TwoFactor.Code"]</label><input id="code" name="code" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">@L["Security.Enable"]</button></div>
+        </form>
+    }
+    else if (Model.Account.TwoFactorEnabled)
+    {
+        <form method="post" asp-page-handler="DisableTwoFactor" class="stack narrow-form">
+            <p class="muted">@L["Settings.TwoFactorOnHint"]</p>
+            <div class="field"><label for="tf-password">@L["Login.Password"]</label><input id="tf-password" name="password" type="password" autocomplete="current-password" maxlength="128" required /></div>
+            <div class="form-actions"><button type="submit" class="btn btn-secondary">@L["Security.Disable"]</button></div>
+        </form>
+    }
+    else
+    {
+        <p class="muted">@L["Settings.TwoFactorHint"]</p>
+        <form method="post" asp-page-handler="StartTwoFactor"><button type="submit" class="btn btn-secondary">@L["Security.Start"]</button></form>
+    }
+</section>
+
+<section class="card danger-zone" aria-labelledby="del-title">
+    <h2 id="del-title" class="section-title"><partial name="_Icon" model="@("trash")" />@L["Settings.Delete"]</h2>
+    <p class="muted">@L["Settings.DeleteBody"]</p>
+    @if (Model.DeleteFailed)
+    {
+        <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L["Error.Password.CurrentWrong"]</p></div>
+    }
+    <form method="post" asp-page-handler="Delete" class="stack narrow-form">
+        <div class="field"><label for="del-password">@L["Settings.DeleteConfirm"]</label><input id="del-password" name="password" type="password" autocomplete="current-password" maxlength="128" required /></div>
+        <div class="form-actions"><button type="submit" class="btn btn-danger hold-button" data-hold-to-confirm="1500"><span class="hold-fill" aria-hidden="true"></span><partial name="_Icon" model="@("trash")" /><span>@L["Settings.DeleteButton"]</span></button></div>
+    </form>
+</section>

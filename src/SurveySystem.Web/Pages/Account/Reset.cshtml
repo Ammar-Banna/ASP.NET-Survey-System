@@ -1,0 +1,21 @@
+@page
+@model SurveySystem.Web.Pages.Account.ResetModel
+@{ ViewData["Title"] = L["Account.Reset.Title"]; }
+<section class="auth-card card" aria-labelledby="reset-title">
+    <div class="auth-icon" aria-hidden="true"><partial name="_Icon" model="@("key")" /></div>
+    <h1 id="reset-title">@L["Account.Reset.Title"]</h1>
+    @if (!Model.TokenValid)
+    {
+        <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L["Error.Token.Invalid"]</p></div>
+        <p><a class="btn btn-secondary" href="/Account/Forgot">@L["Account.Forgot.Submit"]</a></p>
+    }
+    else
+    {
+        <p class="muted">@L["Account.Reset.Lead"]</p>
+        <form method="post" class="stack" data-busy-form>
+            <input type="hidden" name="Token" value="@Model.Token" />
+            <partial name="_PasswordField" model="@(("Password", "Account.NewPassword", "new-password", Model.Error, true))" />
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Login.Busy"]"><span class="btn-label">@L["Account.Reset.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        </form>
+    }
+</section>

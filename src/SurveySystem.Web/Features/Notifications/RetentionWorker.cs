@@ -39,6 +39,11 @@ public sealed class RetentionWorker(Db db, IOptions<SurveyOptions> options, ILog
         }
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM dbo.OutboxMessages WHERE Status IN (1, 2) AND ProcessedAt < DATEADD(DAY, -14, SYSUTCDATETIME())", cancellationToken: ct));
+        // Accounts never verified within the grace period, and spent/expired tokens.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM dbo.Accounts WHERE EmailVerifiedAt IS NULL AND CreatedAt < DATEADD(DAY, -7, SYSUTCDATETIME())", cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM dbo.AccountTokens WHERE ExpiresAt < DATEADD(DAY, -1, SYSUTCDATETIME())", cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM dbo.AuditEvents WHERE OccurredAt < DATEADD(DAY, -365, SYSUTCDATETIME())", cancellationToken: ct));
         if (total > 0) logger.LogInformation("Retention deleted {Count} expired responses", total);

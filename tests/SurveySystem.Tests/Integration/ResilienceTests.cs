@@ -191,7 +191,7 @@ public class MetricsTokenTests(SqlServerFixture sql) : IntegrationBase(sql)
         var client = App.Browser();
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/metrics")).StatusCode);
         client.DefaultRequestHeaders.Authorization = new("Bearer", "s3cret-token");
-        await client.GetAsync("/");
+        await client.GetAsync("/skills");
         var body = await client.GetStringAsync("/metrics");
         Assert.Contains("http_server_request_duration", body);
         Assert.DoesNotContain("@example.com", body);
@@ -204,7 +204,7 @@ public class DatabaseOutageTests(SqlServerFixture sql) : IntegrationBase(sql)
     public async Task Submit_during_db_outage_returns_503_with_answers_kept_then_recovers_without_restart()
     {
         var client = App.Browser();
-        var (html, af) = await Html.GetFormAsync(client, "/");          // warms the lookup cache
+        var (html, af) = await Html.GetFormAsync(client, "/skills");          // warms the lookup cache
         var token = Html.SubmissionToken(html);
         var name = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(App.ConnectionString).InitialCatalog;
         async Task SetDb(string state)
@@ -221,7 +221,7 @@ public class DatabaseOutageTests(SqlServerFixture sql) : IntegrationBase(sql)
         await SetDb("OFFLINE");
         try
         {
-            var down = await client.PostAsync("/", Html.Form(form));
+            var down = await client.PostAsync("/skills", Html.Form(form));
             Assert.Equal(HttpStatusCode.ServiceUnavailable, down.StatusCode);
             Assert.True(down.Headers.Contains("Retry-After"));
             var body = await down.Content.ReadAsStringAsync();
@@ -233,7 +233,7 @@ public class DatabaseOutageTests(SqlServerFixture sql) : IntegrationBase(sql)
         finally { await SetDb("ONLINE"); }
 
         Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
-        var up = await client.PostAsync("/", Html.Form(form));
+        var up = await client.PostAsync("/skills", Html.Form(form));
         Assert.Equal(HttpStatusCode.Redirect, up.StatusCode);
         Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM SurveyResponses WHERE Email = 'outage@example.com'"));
     }
@@ -254,13 +254,13 @@ public class MultiInstanceTests(SqlServerFixture sql) : IntegrationBase(sql)
             await Task.WhenAll(Task.Run(() => a.Server), Task.Run(() => b.Server));
 
             var ca = a.Browser();
-            var form = await ca.GetAsync("/");
+            var form = await ca.GetAsync("/skills");
             var html = await form.Content.ReadAsStringAsync();
             var cookies = string.Join("; ", form.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
 
             var cb = b.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
                 { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost"), HandleCookies = false });
-            using var post = new HttpRequestMessage(HttpMethod.Post, "/")
+            using var post = new HttpRequestMessage(HttpMethod.Post, "/skills")
             {
                 Content = Html.Form(SurveyFields(Html.SubmissionToken(html), Html.Antiforgery(html), email: "cross@example.com")),
             };

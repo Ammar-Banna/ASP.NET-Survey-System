@@ -93,6 +93,26 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 
 Counters live in each instance's memory. With N instances behind the LB an IP can get up to N× the limit. That is acceptable for 2–3 instances. For more, move the limits to the edge (Cloudflare/Front Door/AWS WAF rate rules) or to a shared store. University networks put many people behind one NAT IP; if that bites, raise `RateLimiting:SubmitPerHour` (config only).
 
+## Member accounts and the survey platform
+
+| Threat | Fix | Proving test |
+|---|---|---|
+| Account enumeration through sign-up, reset or login | Sign-up and reset always answer the same way; a taken address gets an "account exists" e-mail instead of an error; unknown e-mails cost the same PBKDF2 work; "please verify" is shown only after the password was proven | `Registering_a_taken_address_reveals_nothing_and_creates_no_account`, `Unverified_accounts_cannot_sign_in` |
+| Stolen or replayed e-mail links | 32-byte random tokens; only the SHA-256 is stored; single use (`UPDATE … WHERE UsedAt IS NULL`); verify 24 h, reset 1 h; the link inside the outbox row is encrypted with Data Protection; opening a link only shows a button, the POST consumes it (mail scanners can't burn it) | `Verification_link_signs_in_once_and_cannot_be_replayed` |
+| Session survives a password reset | Reset rotates the security stamp, which is checked on every request | `Password_reset_rotates_the_stamp_and_signs_out_other_sessions` |
+| Member reaches admin pages or the reverse | One cookie, a `kind` claim, separate `Admin`/`Member` policies on whole folders; the admin cookie is short-lived | `Members_and_admins_stay_in_their_own_areas` |
+| IDOR: opening another member's survey, results or export | Every owner query filters on `OwnerID`; other people's surveys answer 404, not 403 | `Another_members_survey_is_invisible` |
+| Quota bypass with parallel requests | Account row locked (`UPDLOCK`) before counting, in one transaction | `Survey_quota_holds_under_a_burst_of_parallel_creates` (20 parallel → 4) |
+| Over-collection past a response cap, double submits | Guarded `UPDATE … SET ResponseCount + 1 WHERE …` in the insert transaction; unique submission token | `Response_cap_holds_under_parallel_submissions`, `Double_submit_is_recorded_once` |
+| Tampered answers (unknown options, skipped branches, oversize text) | The server re-parses everything against the published version, recomputes the branch path, drops answers to skipped sections, enforces lengths | `FormsRulesTests`, `Branching_skips_sections_and_their_stale_answers` |
+| Stored XSS through survey or answer text | Razor encoding everywhere; builder data is a JSON island with `<` escaped; piping encodes before inserting; strict CSP blocks inline script anyway | `Survey_text_is_escaped_everywhere_it_is_shown` |
+| CSRF on the builder's JSON API | Antiforgery token required in `X-CSRF-TOKEN`; optimistic concurrency on a row version | `Draft_saves_need_csrf_and_the_current_revision` |
+| Leaking free-text answers through public results | Live wall never shows raw text; public visitors don't get the word cloud either; results are private unless the owner opts in | `Publishing_a_new_version_keeps_earlier_answers` |
+| Phishing or abusive surveys | Report link on every survey (rate limited); moderators can suspend a survey or disable an account, which signs it out everywhere; moderators never see answers | `Reports_reach_the_moderator_who_can_suspend_the_survey` |
+| Sign-up spam | Honeypot field, `account` rate limit (10/hour/IP), unverified accounts deleted after 7 days, registration kill switch | — |
+
+Residual: a determined spammer with many IPs can still create unverified accounts (they expire); add a CAPTCHA (e.g. Cloudflare Turnstile) when moving to Cloudflare.
+
 ## Residual risks, by priority
 
 1. **Data Protection keys unencrypted at rest** (high impact if the DB is read): add certificate/KMS key encryption before production.

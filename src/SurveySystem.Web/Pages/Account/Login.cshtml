@@ -1,0 +1,39 @@
+@page
+@model SurveySystem.Web.Pages.Account.LoginModel
+@{ ViewData["Title"] = L["Account.Login.Title"]; }
+<section class="auth-card card" aria-labelledby="login-title">
+    <div class="auth-icon" aria-hidden="true"><partial name="_Icon" model="@("lock")" /></div>
+    <h1 id="login-title">@L["Account.Login.Title"]</h1>
+    <p class="muted">@L["Account.Login.Lead"]</p>
+    @if (TempData["Flash"] is string flash)
+    {
+        <div class="notice notice-info" role="status"><partial name="_Icon" model="@("check-circle")" /><p>@L[flash]</p></div>
+    }
+    @if (Model.Failed)
+    {
+        <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L["Account.Login.Failed"]</p></div>
+    }
+    @if (Model.Unverified)
+    {
+        <div class="notice notice-warning" role="alert">
+            <partial name="_Icon" model="@("mail")" />
+            <div><p class="notice-title">@L["Account.Login.UnverifiedTitle"]</p><p>@L["Account.Login.Unverified"] <a href="/Account/CheckEmail">@L["Account.Check.Resend"]</a></p></div>
+        </div>
+    }
+    <form method="post" class="stack" data-busy-form>
+        <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+        <div class="field">
+            <label for="Email">@L["Field.Email"]</label>
+            <input id="Email" name="Email" type="email" value="@Model.Email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required autofocus />
+        </div>
+        <partial name="_PasswordField" model="@(("Password", "Login.Password", "current-password", (string?)null, false))" />
+        <div class="split-row">
+            <label class="check-line small"><input type="checkbox" name="Remember" value="true" @(Model.Remember ? "checked" : "") /> <span>@L["Account.Remember"]</span></label>
+            <a class="small" href="/Account/Forgot">@L["Account.Forgot.Link"]</a>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Login.Busy"]">
+            <span class="btn-label">@L["Account.Login.Submit"]</span><span class="btn-progress" aria-hidden="true"></span>
+        </button>
+    </form>
+    <p class="auth-switch">@L["Account.NoAccount"] <a href="/Account/Register">@L["Account.Register.Submit"]</a></p>
+</section>

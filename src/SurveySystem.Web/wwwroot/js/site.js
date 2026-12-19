@@ -183,6 +183,19 @@
     btn.addEventListener("contextmenu", e => e.preventDefault());
   });
 
+  // ---------- times: the server stores UTC, the browser shows and sends local time ----------
+  $$("[data-tz-offset]").forEach(i => (i.value = String(new Date().getTimezoneOffset())));
+  $$("input[data-utc]").forEach(i => {
+    const d = new Date(i.dataset.utc);
+    if (Number.isNaN(d.getTime())) return;
+    const pad = n => String(n).padStart(2, "0");
+    i.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  });
+  $$("time[datetime][data-local]").forEach(t => {
+    const d = new Date(t.getAttribute("datetime"));
+    if (!Number.isNaN(d.getTime())) t.textContent = d.toLocaleString(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "short" });
+  });
+
   // ---------- copy to clipboard ----------
   $$("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
     const input = $(btn.dataset.copy);

@@ -1,0 +1,37 @@
+@page "/Me/Surveys/{id:int}/Preview"
+@model SurveySystem.Web.Pages.Me.Surveys.PreviewModel
+@{
+    ViewData["Title"] = L["Builder.Preview"] + " · " + Model.Survey.Title;
+    ViewData["BodyClass"] = "respond accent-" + Model.View.Definition.Settings.Accent;
+    var def = Model.View.Definition;
+}
+<div class="respond-shell">
+    <div class="notice notice-info preview-banner" role="status">
+        <partial name="_Icon" model="@("eye")" />
+        <div><p class="notice-title">@L["Preview.Title"]</p><p>@L["Preview.Body"]</p></div>
+        <div class="preview-langs">
+            @foreach (var lang in def.Languages)
+            {
+                <form method="post" action="/culture" class="inline-form">
+                    <input type="hidden" name="culture" value="@lang" />
+                    <input type="hidden" name="returnUrl" value="@ViewContext.HttpContext.Request.Path" />
+                    <button type="submit" class="btn btn-ghost btn-sm" aria-pressed="@(Model.View.Culture == lang ? "true" : "false")">@(lang == "ar" ? "العربية" : "English")</button>
+                </form>
+            }
+        </div>
+    </div>
+    @if (Model.Issues.Count > 0)
+    {
+        <div class="notice notice-warning" role="status">
+            <partial name="_Icon" model="@("alert")" />
+            <div><p class="notice-title">@L["Preview.Issues"]</p><ul class="error-links">@foreach (var i in Model.Issues.Take(6)) { <li>@(i.Arg is null ? L[i.Code] : L[i.Code, i.Arg])</li> }</ul></div>
+        </div>
+    }
+    <header class="respond-head">
+        <p class="eyebrow">@L["Respond.Minutes", Model.Minutes]@(def.Settings.Quiz ? " · " + L["Respond.QuizBadge"] : "")</p>
+        <h1>@Model.View.T(def.Title)</h1>
+        @if (def.Description is { IsEmpty: false }) { <p class="lead pre-line">@Model.View.T(def.Description)</p> }
+    </header>
+    <partial name="_Form" model="Model.View" />
+</div>
+@section Scripts { <script src="~/js/respond.js" asp-append-version="true" defer></script> }

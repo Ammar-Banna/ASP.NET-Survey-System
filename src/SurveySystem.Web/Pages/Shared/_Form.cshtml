@@ -1,0 +1,88 @@
+@using SurveySystem.Web.Features.Forms
+@using SurveySystem.Web.Pages.Shared
+@model FormView
+@{
+    var def = Model.Definition;
+    var number = 0;
+    var errorCount = Model.Errors.Count;
+    var sections = def.Sections;
+}
+<form method="post" action="@Model.Action" class="respond-form" data-respond novalidate
+      data-msg-required="@L["Respond.Error.Required"]" data-msg-complete="@L["Respond.Error.CompleteAll"]"
+      data-step-text="@L["Respond.StepOf"]" data-preview="@(Model.Preview ? "true" : "false")">
+    @if (!Model.Preview) { @Html.AntiForgeryToken() }
+    <input type="hidden" name="token" value="@Model.Token" />
+    <input type="hidden" name="started" value="@Model.Started" />
+
+    @if (errorCount > 0)
+    {
+        <div class="notice notice-danger" role="alert" tabindex="-1" data-autofocus>
+            <partial name="_Icon" model="@("alert")" />
+            <div>
+                <p class="notice-title">@L["Survey.ErrorSummary", errorCount]</p>
+                <ul class="error-links">
+                    @foreach (var (key, msg) in Model.Errors)
+                    {
+                        var q = def.Question(key);
+                        <li><a href="#q-@key">@(q is null ? L[msg] : Model.T(q.Title) + ": " + L[msg])</a></li>
+                    }
+                </ul>
+            </div>
+        </div>
+    }
+
+    @if (def.Settings.ShowProgress && sections.Count > 1)
+    {
+        <div class="form-progress js-only" aria-hidden="true">
+            <div class="form-progress-track"><div class="form-progress-bar" data-step-bar></div></div>
+            <span class="form-progress-text" data-step-label></span>
+        </div>
+    }
+
+    @for (var si = 0; si < sections.Count; si++)
+    {
+        var s = sections[si];
+        <section class="card form-step" id="sec-@s.Key" data-section="@s.Key" data-next="@s.Next" aria-labelledby="@(s.Title is { IsEmpty: false } ? "sec-" + s.Key + "-title" : null)">
+            @if (s.Title is { IsEmpty: false })
+            {
+                <h2 class="section-title" id="sec-@s.Key-title"><span class="step-dot" aria-hidden="true">@(si + 1)</span>@Model.T(s.Title)</h2>
+            }
+            @if (s.Description is { IsEmpty: false }) { <p class="muted">@Model.Piped(s.Description)</p> }
+
+            @if (si == 0 && def.Settings.Dedup == DedupModes.Email)
+            {
+                var emailError = Model.Error(FormLogic.EmailField);
+                <div class="q" id="q-@FormLogic.EmailField" data-q="@FormLogic.EmailField" data-type="email" data-required="true" aria-invalid="@(emailError is null ? "false" : "true")">
+                    <label class="q-title" for="f-respondent-email">@L["Respond.YourEmail"]<span class="req" aria-hidden="true"> *</span></label>
+                    <p class="q-desc" id="f-respondent-email-desc">@L["Respond.YourEmailHint"]</p>
+                    <input id="f-respondent-email" name="@FormLogic.EmailField" type="email" value="@Model.Value(FormLogic.EmailField)" maxlength="254" autocomplete="email" aria-required="true"
+                           aria-invalid="@(emailError is null ? "false" : "true")" aria-describedby="f-respondent-email-desc f-respondent-email-error" />
+                    <p class="field-error" id="f-respondent-email-error" hidden="@(emailError is null)">@(emailError is null ? "" : L[emailError])</p>
+                </div>
+            }
+
+            @foreach (var q in s.Questions)
+            {
+                if (q.Answerable) number++;
+                <partial name="_FormQuestion" model="@((Model, q, number))" />
+            }
+
+            <div class="step-actions js-only">
+                <button type="button" class="btn btn-ghost" data-step-back hidden><partial name="_Icon" model="@("chevron")" /><span>@L["Respond.Back"]</span></button>
+                <button type="button" class="btn btn-primary" data-step-next><span>@L["Respond.Next"]</span><partial name="_Icon" model="@("chevron")" /></button>
+            </div>
+        </section>
+    }
+
+    <div class="submit-row" data-submit-row>
+        @if (Model.Preview)
+        {
+            <p class="notice notice-info"><partial name="_Icon" model="@("eye")" /><span>@L["Preview.NoSubmit"]</span></p>
+        }
+        else
+        {
+            <button type="submit" class="btn btn-primary btn-lg" data-busy-text="@L["Survey.Submitting"]"><span class="btn-label">@L["Respond.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        }
+        <button type="button" class="btn btn-ghost js-only" data-step-back-final hidden><partial name="_Icon" model="@("chevron")" /><span>@L["Respond.Back"]</span></button>
+    </div>
+</form>

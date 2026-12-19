@@ -19,7 +19,7 @@ const AR = ["سارة العتيبي", "محمد آل سعود", "ليلى حد�
 
 /** One realistic survey submission: GET the form (token + antiforgery), POST it. Returns the POST response. */
 export function submitSurvey(tags = {}) {
-  const form = http.get(`${BASE}/`, { tags: { name: "GET /", ...tags } });
+  const form = http.get(`${BASE}/skills`, { tags: { name: "GET /skills", ...tags } });
   check(form, { "form 200": (r) => r.status === 200 });
   const html = form.body || "";
   const id = `${exec.vu.idInTest}-${exec.vu.iterationInScenario}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
@@ -35,7 +35,7 @@ export function submitSurvey(tags = {}) {
     "Input.SkillIds": String(1 + Math.floor(Math.random() * 8)),
     "Input.Consent": "true",
   };
-  const res = http.post(`${BASE}/`, payload, { redirects: 0, tags: { name: "POST / (submit)", ...tags } });
+  const res = http.post(`${BASE}/skills`, payload, { redirects: 0, tags: { name: "POST /skills (submit)", ...tags } });
   check(res, { "submit 302 → /Thanks": (r) => r.status === 302 && (r.headers["Location"] || "").includes("/Thanks") });
   return res;
 }

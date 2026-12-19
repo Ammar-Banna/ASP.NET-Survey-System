@@ -3,7 +3,7 @@ const { expectAccessible, expectNoHorizontalOverflow, unique } = require("./help
 
 test.describe("public survey", () => {
   test("happy path in English: fill, submit, thank-you page (accessible at every step)", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/skills");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expectAccessible(page, "survey form");
     await expectNoHorizontalOverflow(page, "survey form");
@@ -23,7 +23,7 @@ test.describe("public survey", () => {
   });
 
   test("empty submit shows errors that are announced and keyboard reachable", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/skills");
     await page.locator("#submit").click();
     // Client-side validation (or server 422) marks fields invalid and moves focus to the problem.
     const invalid = page.locator('[aria-invalid="true"]');
@@ -38,14 +38,14 @@ test.describe("public survey", () => {
   });
 
   test("language switch to Arabic: RTL, translated, no overflow, accessible; and back", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/skills");
     await page.locator(".lang-switch button").click();
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("h1")).toContainText(/[\u0600-\u06FF]/);
     await expectNoHorizontalOverflow(page, "Arabic survey form");
     await expectAccessible(page, "Arabic survey form");
-    for (const path of ["/About", "/Privacy"]) {
+    for (const path of ["/", "/About", "/Privacy", "/Account/Register", "/Account/Login"]) {
       await page.goto(path);
       await expectNoHorizontalOverflow(page, `Arabic ${path}`);
       await expectAccessible(page, `Arabic ${path}`);
@@ -56,7 +56,7 @@ test.describe("public survey", () => {
 
   test("skip link is the first stop and lands on main content", async ({ page, isMobile }) => {
     test.skip(isMobile, "keyboard flow is a desktop concern");
-    await page.goto("/");
+    await page.goto("/skills");
     await page.keyboard.press("Tab");
     const skip = page.locator(".skip-link");
     await expect(skip).toBeFocused();
@@ -82,7 +82,7 @@ test.describe("public survey", () => {
   });
 
   test("static pages, 404 and security headers", async ({ page, request }) => {
-    for (const path of ["/About", "/Privacy"]) {
+    for (const path of ["/", "/About", "/Privacy", "/Account/Register", "/Account/Login"]) {
       await page.goto(path);
       await expectAccessible(page, path);
       await expectNoHorizontalOverflow(page, path);

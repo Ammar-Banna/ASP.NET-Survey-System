@@ -1,0 +1,22 @@
+@page
+@model SurveySystem.Web.Pages.Account.VerifyModel
+@{ ViewData["Title"] = L["Account.Verify.Title"]; }
+<section class="result-card card" aria-labelledby="verify-title">
+    @if (Model.Pending)
+    {
+        <div class="result-icon neutral" aria-hidden="true"><partial name="_Icon" model="@("mail")" /></div>
+        <h1 id="verify-title">@L["Account.Verify.Title"]</h1>
+        <p class="lead">@L["Account.Verify.Confirm"]</p>
+        <form method="post" data-busy-form>
+            <input type="hidden" name="token" value="@Model.Token" />
+            <button type="submit" class="btn btn-primary btn-lg" data-busy-text="@L["Account.Verify.Busy"]"><span class="btn-label">@L["Account.Verify.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        </form>
+    }
+    else
+    {
+        <div class="result-icon danger" aria-hidden="true"><partial name="_Icon" model="@("alert")" /></div>
+        <h1 id="verify-title">@L["Account.Verify.FailedTitle"]</h1>
+        <p class="lead">@L["Account.Verify.Failed"]</p>
+        <p><a class="btn btn-secondary" href="/Account/CheckEmail">@L["Account.Check.Resend"]</a></p>
+    }
+</section>

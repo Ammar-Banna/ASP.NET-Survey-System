@@ -1,0 +1,24 @@
+@page "/s/{id}/live"
+@model SurveySystem.Web.Pages.S.LiveModel
+@{
+    ViewData["Title"] = L["Live.Title"] + " · " + Model.Title;
+    ViewData["NoIndex"] = true;
+    ViewData["BodyClass"] = "live-wall accent-" + Model.Accent;
+}
+<div class="live-head">
+    <div>
+        <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span>@L["Live.Title"]</p>
+        <h1 dir="auto">@Model.Title</h1>
+    </div>
+    <div class="live-join">
+        <img class="qr" src="@Model.QrDataUri" alt="@L["Share.QrAlt"]" width="160" height="160" />
+        <div>
+            <p class="small muted">@L["Live.Join"]</p>
+            <p class="live-url" dir="ltr">@Model.ShortUrl</p>
+        </div>
+    </div>
+</div>
+<div id="live-results" data-live="/s/@Model.PublicId/live?handler=Fragment" aria-live="off">
+    <partial name="_LiveFragment" model="Model.Fragment" />
+</div>
+@section Scripts { <script src="~/js/live.js" asp-append-version="true" defer></script> }
