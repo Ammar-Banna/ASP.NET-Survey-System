@@ -1,4 +1,5 @@
 @model SurveySystem.Web.Pages.Admin.IndexModel
+@inject Microsoft.Extensions.Options.IOptions<SurveySystem.Web.Infrastructure.SurveyOptions> SurveyOpts
 @{
     var r = Model.Results;
     string PageUrl(int p) => "/Admin?" + (string.IsNullOrWhiteSpace(Model.Search) ? "" : "q=" + Uri.EscapeDataString(Model.Search) + "&") + "page=" + p;
@@ -11,7 +12,7 @@
         <h3>@L["Dash.Empty.Title"]</h3>
         <p class="muted">@L["Dash.Empty.Body"]</p>
         <div class="copy-row">
-            <input id="survey-link" class="tabular" readonly value="@($"{Context.Request.Scheme}://{Context.Request.Host}/")" aria-label="@L["Dash.Empty.LinkLabel"]" />
+            <input id="survey-link" class="tabular" readonly value="@(SurveyOpts.Value.PublicBaseUrl.TrimEnd('/') + "/skills")" aria-label="@L["Dash.Empty.LinkLabel"]" />
             <button type="button" class="btn btn-primary" data-copy="#survey-link" data-copied-text="@L["Dash.Copied"]">
                 <partial name="_Icon" model="@("copy")" /><span>@L["Dash.Copy"]</span>
             </button>

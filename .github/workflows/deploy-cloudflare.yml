@@ -1,0 +1,108 @@
+name: Deploy to Cloudflare
+
+# Manual: Actions tab → "Deploy to Cloudflare" → Run workflow.
+# Setup (secrets, Azure SQL, first run): docs/DEPLOY-CLOUDFLARE.md
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: deploy/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+
+      - name: Check required secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SQL: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          URL: ${{ vars.PUBLIC_BASE_URL }}
+        run: |
+          missing=0
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SQL URL; do
+            if [ -z "${!v}" ]; then echo "::error::Missing $v (see docs/DEPLOY-CLOUDFLARE.md)"; missing=1; fi
+          done
+          exit $missing
+
+      # App settings travel as Worker secrets; names with "__" become ASP.NET Core configuration
+      # inside the container. Empty values are skipped, and secrets not listed keep their old value.
+      - name: Build secrets file
+        env:
+          SQL: ${{ secrets.AZURE_SQL_CONNECTION_STRING }}
+          URL: ${{ vars.PUBLIC_BASE_URL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_FROM_NAME: ${{ vars.EMAIL_FROM_NAME }}
+          ADMIN_USER: ${{ secrets.BOOTSTRAP_ADMIN_USER }}
+          ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+        run: |
+          provider=""; [ -n "$SMTP_HOST" ] && provider="Smtp"
+          umask 077
+          jq -n \
+            --arg sql "$SQL" --arg url "$URL" \
+            --arg provider "$provider" --arg host "$SMTP_HOST" --arg port "$SMTP_PORT" \
+            --arg user "$SMTP_USER" --arg pass "$SMTP_PASSWORD" \
+            --arg from "$EMAIL_FROM" --arg fromName "$EMAIL_FROM_NAME" \
+            --arg adminUser "$ADMIN_USER" --arg adminPass "$ADMIN_PASSWORD" \
+            --arg metrics "$METRICS_TOKEN" \
+            '{
+              "ConnectionStrings__Survey": $sql,
+              "Survey__PublicBaseUrl": $url,
+              "Email__Provider": $provider,
+              "Email__Smtp__Host": $host,
+              "Email__Smtp__Port": $port,
+              "Email__Smtp__UserName": $user,
+              "Email__Smtp__Password": $pass,
+              "Email__FromAddress": $from,
+              "Email__FromName": $fromName,
+              "Bootstrap__AdminUserName": $adminUser,
+              "Bootstrap__AdminPassword": $adminPass,
+              "Security__MetricsToken": $metrics
+            } | with_entries(select(.value != ""))' > "$RUNNER_TEMP/secrets.json"
+          jq -r 'keys[]' "$RUNNER_TEMP/secrets.json"
+
+      - name: Deploy (builds the Dockerfile and pushes it to Cloudflare)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+
+      - name: Remove secrets file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/secrets.json"
+
+      - name: Smoke test
+        env:
+          URL: ${{ vars.PUBLIC_BASE_URL }}
+        run: |
+          # First request starts the container and may wait for Azure SQL to resume.
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 130 "$URL/health/ready" || true)
+            echo "attempt $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "::error::$URL/health/ready did not return 200"; exit 1
