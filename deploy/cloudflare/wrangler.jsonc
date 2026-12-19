@@ -1,0 +1,33 @@
+{
+  // Cloudflare front for the ASP.NET Core app: a Worker that forwards every request
+  // to one container running the app's Dockerfile. The database is Azure SQL (outside Cloudflare).
+  // Setup guide: docs/DEPLOY-CLOUDFLARE.md
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "survey-system",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "SurveyApp",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "../../Dockerfile",
+          "build_context": "../.."
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "APP", "class_name": "SurveyApp" }]
+  },
+  "exports": {
+    "SurveyApp": { "type": "durable-object", "storage": "sqlite" }
+  },
+  // Values the app cannot start without. Names with "__" are handed to the container as
+  // ASP.NET Core configuration (ConnectionStrings__Survey = ConnectionStrings:Survey).
+  "secrets": {
+    "required": ["ConnectionStrings__Survey", "Survey__PublicBaseUrl"]
+  }
+}

@@ -103,7 +103,7 @@ src/SurveySystem.Web/        the application (Razor Pages, modular monolith)
 tests/SurveySystem.Tests/    xUnit unit + integration tests (real SQL Server)
 tests/e2e/                   Playwright + axe
 tests/load/                  k6 scripts
-deploy/                      Caddy LB, Prometheus config, alert rules
+deploy/                      Caddy LB, Prometheus config, alert rules; cloudflare/ Worker front for Cloudflare Containers
 docs/                        architecture, security, operations, privacy, load test report
 tools/                       palette generator, string generator, dev seed data
 ```
@@ -114,6 +114,7 @@ tools/                       palette generator, string generator, dev seed data
 - [Security review](docs/SECURITY.md): attack surface, each threat, the fix, the proving test, residual risk
 - [Load and failure test report](docs/LOAD-TEST-REPORT.md): measured before/after numbers
 - [Operations runbook](docs/OPERATIONS.md): deploy, backups and restore drill, SPOFs, alerts, cost caps
+- [Deploying to Cloudflare](docs/DEPLOY-CLOUDFLARE.md): Worker + container, Azure SQL free offer, one-click GitHub Actions deploy
 - [Privacy and compliance](docs/PRIVACY-COMPLIANCE.md): what the code handles vs. what needs a lawyer
 
 ---
