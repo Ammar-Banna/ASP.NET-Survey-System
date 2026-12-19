@@ -1,0 +1,8 @@
+@if (TempData["Flash"] is string flash)
+{
+    <div class="toast" role="status" data-toast><partial name="_Icon" model="@("check-circle")" /><span>@L[flash]</span></div>
+}
+@if (TempData["FlashError"] is string flashError)
+{
+    <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L[flashError]</p></div>
+}

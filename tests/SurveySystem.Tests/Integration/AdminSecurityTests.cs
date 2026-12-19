@@ -18,7 +18,7 @@ public class AdminSecurityTests(SqlServerFixture sql) : IntegrationBase(sql)
     {
         var res = await App.Browser().GetAsync(url);
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
-        Assert.StartsWith("https://localhost/Admin/Login", res.Headers.Location!.ToString());
+        Assert.StartsWith("/Admin/Login?ReturnUrl=", res.Headers.Location!.OriginalString);
     }
 
     [Fact]

@@ -1,0 +1,13 @@
+@using SurveySystem.Web.Features.Forms
+@model SurveyRecord
+@{
+    var (cls, key) = Model.Status switch
+    {
+        SurveyStatus.Open when !Model.AcceptsResponses(int.MaxValue) => ("badge-warning", "Status.Full"),
+        SurveyStatus.Open => ("badge-success", "Status.Open"),
+        SurveyStatus.Closed => ("", "Status.Closed"),
+        SurveyStatus.Suspended => ("badge-danger", "Status.Suspended"),
+        _ => ("", "Status.Draft"),
+    };
+}
+<span class="badge @cls">@L[key]</span>

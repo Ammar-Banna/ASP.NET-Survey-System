@@ -1,0 +1,20 @@
+@page
+@model SurveySystem.Web.Pages.Account.TwoFactorModel
+@{ ViewData["Title"] = L["TwoFactor.Title"]; }
+<section class="auth-card card" aria-labelledby="tf-title">
+    <div class="auth-icon" aria-hidden="true"><partial name="_Icon" model="@("shield")" /></div>
+    <h1 id="tf-title">@L["TwoFactor.Title"]</h1>
+    <p class="muted">@L["TwoFactor.Lead"]</p>
+    @if (Model.Failed)
+    {
+        <div class="notice notice-danger" role="alert"><partial name="_Icon" model="@("alert")" /><p>@L["TwoFactor.Failed"]</p></div>
+    }
+    <form method="post" class="stack" data-busy-form>
+        <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+        <div class="field">
+            <label for="Code">@L["TwoFactor.Code"]</label>
+            <input id="Code" name="Code" class="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required autofocus />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Login.Busy"]"><span class="btn-label">@L["TwoFactor.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+    </form>
+</section>

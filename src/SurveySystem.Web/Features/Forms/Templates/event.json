@@ -1,0 +1,241 @@
+{
+ "id": "event",
+ "icon": "calendar",
+ "name": {
+  "en": "Event feedback",
+  "ar": "تقييم فعالية"
+ },
+ "summary": {
+  "en": "Mood, ratings and a follow-up that only unhappy guests see.",
+  "ar": "مزاج وتقييمات، وسؤال متابعة يظهر فقط لغير الراضين."
+ },
+ "definition": {
+  "v": 1,
+  "primary": "en",
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "title": {
+   "en": "How was the event?",
+   "ar": "كيف كانت الفعالية؟"
+  },
+  "description": {
+   "en": "Two minutes that help us do better next time.",
+   "ar": "دقيقتان تساعداننا على التحسن في المرة القادمة."
+  },
+  "settings": {
+   "quiz": false,
+   "dedup": "none",
+   "showProgress": true,
+   "accent": "blue"
+  },
+  "sections": [
+   {
+    "key": "s1",
+    "questions": [
+     {
+      "key": "mood",
+      "type": "emoji",
+      "title": {
+       "en": "How do you feel about the event overall?",
+       "ar": "ما شعورك تجاه الفعالية بشكل عام؟"
+      },
+      "required": true
+     },
+     {
+      "key": "happy",
+      "type": "single",
+      "title": {
+       "en": "Did it meet your expectations?",
+       "ar": "هل كانت على قدر توقعاتك؟"
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Yes",
+         "ar": "نعم"
+        },
+        "goto": "s3"
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Not really",
+         "ar": "ليس تماماً"
+        },
+        "goto": "s2"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "s2",
+    "title": {
+     "en": "Help us fix it",
+     "ar": "ساعدنا على الإصلاح"
+    },
+    "next": "s3",
+    "questions": [
+     {
+      "key": "issue",
+      "type": "multi",
+      "title": {
+       "en": "What fell short?",
+       "ar": "ما الذي لم يكن جيداً؟"
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Content",
+         "ar": "المحتوى"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Speakers",
+         "ar": "المتحدثون"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Venue",
+         "ar": "المكان"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Timing",
+         "ar": "التوقيت"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "Organisation",
+         "ar": "التنظيم"
+        }
+       }
+      ],
+      "minPicks": 1
+     },
+     {
+      "key": "fix",
+      "type": "long_text",
+      "title": {
+       "en": "What one change would have made it better?",
+       "ar": "ما التغيير الواحد الذي كان سيجعلها أفضل؟"
+      },
+      "required": false
+     }
+    ]
+   },
+   {
+    "key": "s3",
+    "title": {
+     "en": "Ratings",
+     "ar": "التقييمات"
+    },
+    "questions": [
+     {
+      "key": "grid",
+      "type": "matrix",
+      "title": {
+       "en": "Rate each part",
+       "ar": "قيّم كل جزء"
+      },
+      "required": false,
+      "rows": [
+       {
+        "key": "r1",
+        "label": {
+         "en": "Content",
+         "ar": "المحتوى"
+        }
+       },
+       {
+        "key": "r2",
+        "label": {
+         "en": "Speakers",
+         "ar": "المتحدثون"
+        }
+       },
+       {
+        "key": "r3",
+        "label": {
+         "en": "Venue",
+         "ar": "المكان"
+        }
+       }
+      ],
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Poor",
+         "ar": "ضعيف"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Okay",
+         "ar": "مقبول"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Good",
+         "ar": "جيد"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Great",
+         "ar": "ممتاز"
+        }
+       }
+      ]
+     },
+     {
+      "key": "stars",
+      "type": "rating",
+      "title": {
+       "en": "Rate the speakers",
+       "ar": "قيّم المتحدثين"
+      },
+      "required": false,
+      "max": 5
+     },
+     {
+      "key": "again",
+      "type": "nps",
+      "title": {
+       "en": "How likely are you to recommend this event to a friend?",
+       "ar": "ما احتمال أن توصي بهذه الفعالية لصديق؟"
+      },
+      "required": true,
+      "minLabel": {
+       "en": "Not at all",
+       "ar": "مستبعد جداً"
+      },
+      "maxLabel": {
+       "en": "Extremely likely",
+       "ar": "محتمل جداً"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

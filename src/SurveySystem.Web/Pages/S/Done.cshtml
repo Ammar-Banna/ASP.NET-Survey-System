@@ -1,0 +1,58 @@
+@page "/s/{id}/done"
+@model SurveySystem.Web.Pages.S.DoneModel
+@using SurveySystem.Web.Features.Forms
+@{
+    ViewData["Title"] = L["Respond.Thanks.Title"];
+    ViewData["NoIndex"] = true;
+    ViewData["BodyClass"] = "respond accent-" + (Model.Definition?.Settings.Accent ?? "blue");
+    var def = Model.Definition;
+    var c = Model.Culture;
+}
+<div class="respond-shell">
+    <section class="result-card card" aria-labelledby="done-title">
+        <div class="result-icon success delight" aria-hidden="true"><partial name="_Icon" model="@("check")" /></div>
+        <h1 id="done-title">@L["Respond.Thanks.Title"]</h1>
+        @if (def?.Settings.ThankYou is { IsEmpty: false } ty)
+        {
+            <p class="lead pre-line">@def.T(ty, c)</p>
+        }
+        else
+        {
+            <p class="lead">@L["Respond.Thanks.Body"]</p>
+        }
+        @if (Model.Score is not null && Model.MaxScore is > 0)
+        {
+            var pct = (int)Math.Round(100.0 * Model.Score.Value / Model.MaxScore.Value);
+            <div class="score-ring" role="img" aria-label="@L["Respond.Score", Model.Score, Model.MaxScore]">
+                <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                    <circle class="ring-track" cx="60" cy="60" r="52" />
+                    <circle class="ring-fill" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="@pct 100" transform="rotate(-90 60 60)" />
+                </svg>
+                <span class="score-value">@Model.Score<small>/@Model.MaxScore</small></span>
+            </div>
+            <p class="muted">@L["Respond.ScoreLine", pct]</p>
+        }
+        <div class="result-actions">
+            @if (Model.PublicResults) { <a class="btn btn-secondary" href="/s/@Model.PublicId/live">@L["Respond.SeeResults"]</a> }
+            <a class="btn btn-primary" href="/Account/Register">@L["Respond.MakeYourOwn"]</a>
+        </div>
+    </section>
+
+    @if (def is not null && Model.Review.Count > 0)
+    {
+        <section class="card review" aria-labelledby="review-title">
+            <h2 id="review-title">@L["Respond.Review"]</h2>
+            <ol class="review-list">
+                @foreach (var item in Model.Review)
+                {
+                    <li class="review-item @(item.Correct ? "is-correct" : "is-wrong")">
+                        <p class="review-q"><partial name="_Icon" model="@(item.Correct ? "check-circle" : "x")" /><span class="visually-hidden">@(item.Correct ? L["Respond.Correct"] : L["Respond.Wrong"])</span> @def.T(item.Question.Title, c)</p>
+                        <p class="small"><span class="muted">@L["Respond.YourAnswer"]</span> @(item.Yours.Length > 0 ? item.Yours : "—")</p>
+                        @if (!item.Correct) { <p class="small"><span class="muted">@L["Respond.CorrectAnswer"]</span> @item.Right</p> }
+                        @if (item.Question.Explanation is { IsEmpty: false } ex) { <p class="small review-why">@def.T(ex, c)</p> }
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+</div>

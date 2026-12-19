@@ -19,9 +19,10 @@ public static class AdminSignIn
             new Claim(ClaimTypes.NameIdentifier, user.UserID.ToString()),
             new Claim(ClaimTypes.Name, user.UserName),
             new Claim("stamp", user.SecurityStamp.ToString()),
+            new Claim(Kinds.Claim, Kinds.Admin),
         ], CookieAuthenticationDefaults.AuthenticationScheme);
         return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
-            new AuthenticationProperties { IsPersistent = false });
+            new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(30) });
     }
 
     private static string PendingCookieName(HttpContext http) =>
@@ -54,4 +55,17 @@ public static class AdminSignIn
     }
 
     public static void ClearPending(HttpContext http) => http.Response.Cookies.Delete(PendingCookieName(http), new CookieOptions { Path = "/", Secure = true });
+}
+
+/// <summary>The two kinds of signed-in principal. One cookie scheme; authorization policies check this claim.</summary>
+public static class Kinds
+{
+    public const string Claim = "kind";
+    public const string Admin = "admin";
+    public const string Member = "member";
+    public const string AdminPolicy = "Admin";
+    public const string MemberPolicy = "Member";
+
+    public static bool IsMember(System.Security.Claims.ClaimsPrincipal user) => user.Identity?.IsAuthenticated == true && user.HasClaim(Claim, Member);
+    public static bool IsAdmin(System.Security.Claims.ClaimsPrincipal user) => user.Identity?.IsAuthenticated == true && user.HasClaim(Claim, Admin);
 }

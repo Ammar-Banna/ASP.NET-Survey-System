@@ -1,0 +1,22 @@
+@using SurveySystem.Web.Features.Forms
+@model SurveyRecord
+@{
+    var path = Context.Request.Path.Value ?? "";
+    string Cur(string p) => path.StartsWith(p, StringComparison.OrdinalIgnoreCase) ? "page" : "false";
+    var id = Model.SurveyID;
+}
+<div class="survey-bar">
+    <a class="back-link" href="/Me"><partial name="_Icon" model="@("chevron")" /><span>@L["Me.Title"]</span></a>
+    <div class="survey-bar-title">
+        <h1 class="survey-name" dir="auto">@Model.Title</h1>
+        <partial name="_StatusBadge" model="Model" />
+    </div>
+    <nav class="admin-tabs" aria-label="@L["Me.SurveyNav"]" data-tabs>
+        <a href="/Me/Surveys/@id/Edit" aria-current="@Cur($"/Me/Surveys/{id}/Edit")"><partial name="_Icon" model="@("pencil")" /><span>@L["Me.Tab.Edit"]</span></a>
+        <a href="/Me/Surveys/@id/Share" aria-current="@Cur($"/Me/Surveys/{id}/Share")"><partial name="_Icon" model="@("share")" /><span>@L["Me.Tab.Share"]</span></a>
+        <a href="/Me/Surveys/@id/Results" aria-current="@Cur($"/Me/Surveys/{id}/Results")"><partial name="_Icon" model="@("chart")" /><span>@L["Me.Tab.Results"]</span></a>
+        <a href="/Me/Surveys/@id/Responses" aria-current="@Cur($"/Me/Surveys/{id}/Responses")"><partial name="_Icon" model="@("inbox")" /><span>@L["Me.Tab.Responses"]</span> <span class="tab-count tabular">@Model.ResponseCount</span></a>
+        <span class="tab-indicator" aria-hidden="true"></span>
+    </nav>
+</div>
+<partial name="_Flash" />

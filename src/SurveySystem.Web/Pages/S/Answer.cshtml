@@ -1,0 +1,53 @@
+@page "/s/{id}"
+@model SurveySystem.Web.Pages.S.AnswerModel
+@using SurveySystem.Web.Features.Forms
+@{
+    ViewData["Title"] = Model.Title;
+    ViewData["NoIndex"] = true;
+    ViewData["BodyClass"] = "respond accent-" + (Model.View?.Definition.Settings.Accent ?? "blue");
+    ViewData["OgDescription"] = Model.View is { } ogv ? ogv.T(ogv.Definition.Description) : null;
+}
+<div class="respond-shell">
+@switch (Model.State)
+{
+    case AnswerState.Closed:
+        <section class="result-card card" aria-labelledby="state-title">
+            <div class="result-icon neutral" aria-hidden="true"><partial name="_Icon" model="@("lock")" /></div>
+            <h1 id="state-title" dir="auto">@Model.Title</h1>
+            <p class="lead">@L["Respond.Closed"]</p>
+            @if (Model.PublicResults) { <p><a class="btn btn-secondary" href="/s/@Model.PublicId/live">@L["Respond.SeeResults"]</a></p> }
+        </section>
+        break;
+    case AnswerState.Unavailable:
+        <section class="result-card card" aria-labelledby="state-title">
+            <div class="result-icon warning" aria-hidden="true"><partial name="_Icon" model="@("alert")" /></div>
+            <h1 id="state-title">@L["Respond.Unavailable.Title"]</h1>
+            <p class="lead">@L["Respond.Unavailable.Body"]</p>
+        </section>
+        break;
+    case AnswerState.AlreadyAnswered:
+        <section class="result-card card" aria-labelledby="state-title">
+            <div class="result-icon success" aria-hidden="true"><partial name="_Icon" model="@("check-circle")" /></div>
+            <h1 id="state-title" dir="auto">@Model.Title</h1>
+            <p class="lead">@L["Respond.Already"]</p>
+            @if (Model.PublicResults) { <p><a class="btn btn-secondary" href="/s/@Model.PublicId/live">@L["Respond.SeeResults"]</a></p> }
+        </section>
+        break;
+    default:
+        var view = Model.View!;
+        var def = view.Definition;
+        <header class="respond-head">
+            <p class="eyebrow">@L["Respond.Minutes", Model.Minutes] · @L["Respond.QuestionCount", def.AllQuestions.Count(q => q.Answerable)]@(def.Settings.Quiz ? " · " + L["Respond.QuizBadge"] : "")</p>
+            <h1 dir="auto">@view.T(def.Title)</h1>
+            @if (def.Description is { IsEmpty: false }) { <p class="lead pre-line">@view.T(def.Description)</p> }
+            @if (Model.Owner) { <p class="notice notice-info small"><partial name="_Icon" model="@("info")" /><span>@L["Respond.OwnerNote"]</span></p> }
+        </header>
+        <partial name="_Form" model="view" />
+        break;
+}
+    <footer class="respond-foot">
+        <p><partial name="_Icon" model="@("shield")" /> @L["Respond.Footer"] <a href="/s/@Model.PublicId/report">@L["Respond.Report"]</a></p>
+        <p><a href="/">@L["Respond.MakeYourOwn"]</a></p>
+    </footer>
+</div>
+@section Scripts { <script src="~/js/respond.js" asp-append-version="true" defer></script> }

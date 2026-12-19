@@ -1,0 +1,64 @@
+@page
+@model SurveySystem.Web.Pages.Me.IndexModel
+@using SurveySystem.Web.Features.Forms
+@{
+    ViewData["Title"] = L["Me.Title"];
+    var ci = System.Globalization.CultureInfo.CurrentCulture;
+}
+<partial name="_Flash" />
+@if (Model.Welcome)
+{
+    <div class="notice notice-info welcome" role="status">
+        <partial name="_Icon" model="@("sparkle")" />
+        <div><p class="notice-title">@L["Me.Welcome.Title", Model.Name]</p><p>@L["Me.Welcome.Body", Model.Max]</p></div>
+    </div>
+}
+<div class="page-head">
+    <div>
+        <p class="eyebrow">@L["Me.Eyebrow", Model.Name]</p>
+        <h1>@L["Me.Title"]</h1>
+    </div>
+    <div class="quota" aria-label="@L["Me.Quota", Model.Surveys.Count, Model.Max]">
+        <span class="small muted">@L["Me.Quota", Model.Surveys.Count, Model.Max]</span>
+        <span class="quota-dots" aria-hidden="true">
+            @for (var i = 0; i < Model.Max; i++) { <span class="quota-dot @(i < Model.Surveys.Count ? "is-used" : "")"></span> }
+        </span>
+    </div>
+</div>
+
+<div class="survey-grid">
+    @foreach (var s in Model.Surveys)
+    {
+        <article class="card survey-card" aria-labelledby="sc-@s.SurveyID">
+            <div class="survey-card-top">
+                <partial name="_StatusBadge" model="s" />
+                <span class="muted small">@L["Me.Updated", s.UpdatedAt.ToString("d MMM", ci)]</span>
+            </div>
+            <h2 id="sc-@s.SurveyID" class="survey-card-title"><a dir="auto" href="/Me/Surveys/@s.SurveyID/Edit">@s.Title</a></h2>
+            <p class="survey-card-stat"><strong class="tabular">@s.ResponseCount.ToString(ci)</strong> <span class="muted">@L["Me.Responses"]</span>
+                @if (s.MaxResponses is int m) { <span class="muted small">/ @m.ToString(ci)</span> }
+            </p>
+            <div class="survey-card-actions">
+                <a class="btn btn-secondary btn-sm" href="/Me/Surveys/@s.SurveyID/Edit"><partial name="_Icon" model="@("pencil")" /><span>@L["Me.Tab.Edit"]</span></a>
+                <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@s.SurveyID/Results"><partial name="_Icon" model="@("chart")" /><span>@L["Me.Tab.Results"]</span></a>
+                <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@s.SurveyID/Share"><partial name="_Icon" model="@("share")" /><span>@L["Me.Tab.Share"]</span></a>
+            </div>
+        </article>
+    }
+    @if (Model.Surveys.Count < Model.Max)
+    {
+        <a class="card survey-card new-card" href="/Me/New">
+            <span class="new-plus" aria-hidden="true"><partial name="_Icon" model="@("plus")" /></span>
+            <span class="new-title">@L["Me.New"]</span>
+            <span class="muted small">@L["Me.NewHint", Model.Max - Model.Surveys.Count]</span>
+        </a>
+    }
+    else
+    {
+        <div class="card survey-card new-card is-full">
+            <span class="new-plus" aria-hidden="true"><partial name="_Icon" model="@("lock")" /></span>
+            <span class="new-title">@L["Me.QuotaFull.Title"]</span>
+            <span class="muted small">@L["Me.QuotaFull.Body", Model.Max]</span>
+        </div>
+    }
+</div>

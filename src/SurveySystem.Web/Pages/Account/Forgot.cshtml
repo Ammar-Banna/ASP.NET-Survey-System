@@ -1,0 +1,23 @@
+@page
+@model SurveySystem.Web.Pages.Account.ForgotModel
+@{ ViewData["Title"] = L["Account.Forgot.Title"]; }
+<section class="auth-card card" aria-labelledby="forgot-title">
+    <div class="auth-icon" aria-hidden="true"><partial name="_Icon" model="@("key")" /></div>
+    <h1 id="forgot-title">@L["Account.Forgot.Title"]</h1>
+    @if (Model.Sent)
+    {
+        <div class="notice notice-info" role="status"><partial name="_Icon" model="@("mail")" /><p>@L["Account.Forgot.Sent"]</p></div>
+    }
+    else
+    {
+        <p class="muted">@L["Account.Forgot.Lead"]</p>
+        <form method="post" class="stack" data-busy-form>
+            <div class="field">
+                <label for="Email">@L["Field.Email"]</label>
+                <input id="Email" name="Email" type="email" autocomplete="email" maxlength="254" required autofocus />
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Account.Check.Resending"]"><span class="btn-label">@L["Account.Forgot.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        </form>
+    }
+    <p class="auth-switch"><a href="/Account/Login">@L["Account.Login.Submit"]</a></p>
+</section>

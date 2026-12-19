@@ -21,7 +21,7 @@
 	}
 	# Pages are not compressed here (BREACH); static assets arrive pre-compressed (Brotli/Gzip) from the app.
 	request_body {
-		max_size 64KB
+		max_size 300KB
 	}
 	header -Server
 }

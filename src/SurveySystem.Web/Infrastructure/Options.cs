@@ -23,6 +23,10 @@ public sealed class RateLimitingOptions
     public int GeneralPerMinute { get; set; } = 300;
     public int SubmitPerHour { get; set; } = 10;
     public int LoginPer15Minutes { get; set; } = 10;
+    /// <summary>Register, resend, forgot-password and abuse reports per client IP.</summary>
+    public int AccountPerHour { get; set; } = 10;
+    /// <summary>Answers to user-built surveys per client IP (classrooms share one IP, so higher than SubmitPerHour).</summary>
+    public int RespondPerHour { get; set; } = 60;
 }
 
 public sealed class SecurityOptions
@@ -66,4 +70,18 @@ public sealed class OutboxOptions
     public int MaxAttempts { get; set; } = 5;
     public int BaseBackoffSeconds { get; set; } = 30;
     public int LeaseSeconds { get; set; } = 120;
+}
+
+/// <summary>Limits for self-service accounts and user-built surveys (abuse and cost bounds).</summary>
+public sealed class PlatformOptions
+{
+    public bool RegistrationOpen { get; set; } = true;
+    public int MaxSurveysPerAccount { get; set; } = 4;
+    public int MaxQuestions { get; set; } = 60;
+    public int MaxOptions { get; set; } = 30;
+    public int MaxMatrixRows { get; set; } = 10;
+    public int MaxTextAnswer { get; set; } = 2000;
+    public int MaxDefinitionBytes { get; set; } = 128 * 1024;
+    public int MaxResponsesPerSurvey { get; set; } = 5000;
+    public int UnverifiedAccountDays { get; set; } = 7;
 }

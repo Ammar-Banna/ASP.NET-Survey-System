@@ -1,0 +1,8 @@
+@model SurveySystem.Web.Pages.S.LiveFragment
+<p class="live-count"><strong class="tabular" data-count="@Model.Results.Responses">@Model.Results.Responses</strong> @L["Live.Responses"]</p>
+<div class="results-grid">
+    @foreach (var q in Model.Results.Questions.Where(q => !q.Retired))
+    {
+        <partial name="_QuestionResult" model="@((q, Model.Culture, (string?)null, Model.Results.Responses))" />
+    }
+</div>

@@ -1,0 +1,33 @@
+@page
+@model SurveySystem.Web.Pages.Me.NewModel
+@{ ViewData["Title"] = L["Me.New"]; var c = Model.Culture; }
+<a class="back-link" href="/Me"><partial name="_Icon" model="@("chevron")" /><span>@L["Me.Title"]</span></a>
+<div class="page-intro">
+    <h1>@L["New.Title"]</h1>
+    <p class="lead">@L["New.Lead"]</p>
+</div>
+<partial name="_Flash" />
+@if (Model.Full)
+{
+    <div class="notice notice-warning" role="alert"><partial name="_Icon" model="@("lock")" /><p>@L["Me.QuotaFull.Body", Model.Max]</p></div>
+}
+<div class="template-grid">
+    <form method="post" class="card template-card is-blank">
+        <input type="hidden" name="template" value="" />
+        <span class="template-icon" aria-hidden="true"><partial name="_Icon" model="@("plus")" /></span>
+        <h2>@L["New.Blank"]</h2>
+        <p class="muted small">@L["New.BlankHint"]</p>
+        <button type="submit" class="btn btn-primary btn-sm" disabled="@Model.Full">@L["New.Start"]</button>
+    </form>
+    @foreach (var t in Model.All)
+    {
+        <form method="post" class="card template-card">
+            <input type="hidden" name="template" value="@t.Id" />
+            <span class="template-icon" aria-hidden="true"><partial name="_Icon" model="@t.Icon" /></span>
+            <h2>@t.Name.Get(c, "en")</h2>
+            <p class="muted small">@t.Summary.Get(c, "en")</p>
+            <p class="small template-meta">@L["New.Questions", t.QuestionCount] · <span lang="ar">ع</span>/<span lang="en">EN</span></p>
+            <button type="submit" class="btn btn-secondary btn-sm" disabled="@Model.Full">@L["New.Use"]</button>
+        </form>
+    }
+</div>

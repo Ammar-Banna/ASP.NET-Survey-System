@@ -1,0 +1,31 @@
+@page "/s/{id}/report"
+@model SurveySystem.Web.Pages.S.ReportModel
+@{ ViewData["Title"] = L["Report.Title"]; ViewData["NoIndex"] = true; }
+<section class="auth-card card" aria-labelledby="report-title">
+    <div class="auth-icon" aria-hidden="true"><partial name="_Icon" model="@("flag")" /></div>
+    <h1 id="report-title">@L["Report.Title"]</h1>
+    @if (Model.Sent)
+    {
+        <div class="notice notice-info" role="status"><partial name="_Icon" model="@("check")" /><p>@L["Report.Thanks"]</p></div>
+    }
+    else
+    {
+        <p class="muted">@L["Report.Lead"]</p>
+        <form method="post" class="stack" data-busy-form>
+            <fieldset class="field">
+                <legend class="label">@L["Report.Reason"]</legend>
+                <div class="choice-list">
+                    @foreach (var reason in SurveySystem.Web.Pages.S.ReportModel.Reasons)
+                    {
+                        <label class="choice"><input type="radio" name="Reason" value="@reason" required /><span class="choice-mark" aria-hidden="true"></span><span>@L[$"Report.Reason.{reason}"]</span></label>
+                    }
+                </div>
+            </fieldset>
+            <div class="field">
+                <label for="Details">@L["Report.Details"] <span class="optional">@L["Field.Optional"]</span></label>
+                <textarea id="Details" name="Details" rows="3" maxlength="1000"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" data-busy-text="@L["Survey.Submitting"]"><span class="btn-label">@L["Report.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        </form>
+    }
+</section>

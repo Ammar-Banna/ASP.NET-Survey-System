@@ -38,9 +38,9 @@ public abstract class IntegrationBase(SqlServerFixture sql) : IAsyncLifetime
 
     protected async Task<HttpResponseMessage> SubmitAsync(HttpClient client, string email = "sara@example.com", string name = "Sara Ahmed", string age = "3", bool consent = true, string? reuseToken = null, params string[] skills)
     {
-        var (html, af) = await Html.GetFormAsync(client, "/");
+        var (html, af) = await Html.GetFormAsync(client, "/skills");
         var token = reuseToken ?? Html.SubmissionToken(html);
-        return await client.PostAsync("/", Html.Form(SurveyFields(token, af, email, name, age, consent: consent, skills: skills)));
+        return await client.PostAsync("/skills", Html.Form(SurveyFields(token, af, email, name, age, consent: consent, skills: skills)));
     }
 
     protected async Task<HttpClient> LoggedInAdminAsync(string user = AppFactory.AdminUser, string password = AppFactory.AdminPassword)

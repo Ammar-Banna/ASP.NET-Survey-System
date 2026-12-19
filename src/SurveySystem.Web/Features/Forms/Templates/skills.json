@@ -1,0 +1,266 @@
+{
+ "id": "skills",
+ "icon": "users",
+ "name": {
+  "en": "Developer skills survey",
+  "ar": "استبيان مهارات المطورين"
+ },
+ "summary": {
+  "en": "The original survey of this project: background and skills, now editable.",
+  "ar": "الاستبيان الأصلي لهذا المشروع: الخلفية والمهارات، وصار قابلاً للتعديل."
+ },
+ "definition": {
+  "v": 1,
+  "primary": "en",
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "title": {
+   "en": "Tell us about your skills",
+   "ar": "أخبرنا عن مهاراتك"
+  },
+  "description": {
+   "en": "Six quick questions. About a minute.",
+   "ar": "ستة أسئلة سريعة. دقيقة تقريباً."
+  },
+  "settings": {
+   "quiz": false,
+   "dedup": "none",
+   "showProgress": true,
+   "accent": "blue"
+  },
+  "sections": [
+   {
+    "key": "s1",
+    "title": {
+     "en": "About you",
+     "ar": "عنك"
+    },
+    "questions": [
+     {
+      "key": "age",
+      "type": "dropdown",
+      "title": {
+       "en": "Age range",
+       "ar": "الفئة العمرية"
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "18–24",
+         "ar": "18–24"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "25–34",
+         "ar": "25–34"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "35–44",
+         "ar": "35–44"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "45–54",
+         "ar": "45–54"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "55 or older",
+         "ar": "55 فأكثر"
+        }
+       }
+      ]
+     },
+     {
+      "key": "gender",
+      "type": "single",
+      "title": {
+       "en": "Gender",
+       "ar": "الجنس"
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Female",
+         "ar": "أنثى"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Male",
+         "ar": "ذكر"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Prefer not to say",
+         "ar": "أفضّل عدم الإفصاح"
+        }
+       }
+      ]
+     },
+     {
+      "key": "country",
+      "type": "dropdown",
+      "title": {
+       "en": "Country",
+       "ar": "الدولة"
+      },
+      "required": false,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Saudi Arabia",
+         "ar": "السعودية"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Yemen",
+         "ar": "اليمن"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Egypt",
+         "ar": "مصر"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "UAE",
+         "ar": "الإمارات"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "Jordan",
+         "ar": "الأردن"
+        }
+       },
+       {
+        "key": "o6",
+        "label": {
+         "en": "Other",
+         "ar": "أخرى"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "s2",
+    "title": {
+     "en": "Skills",
+     "ar": "المهارات"
+    },
+    "questions": [
+     {
+      "key": "skills",
+      "type": "multi",
+      "title": {
+       "en": "Which skills do you use?",
+       "ar": "ما المهارات التي تستخدمها؟"
+      },
+      "required": false,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "C#",
+         "ar": "C#"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "JavaScript",
+         "ar": "JavaScript"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "SQL",
+         "ar": "SQL"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Python",
+         "ar": "Python"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "Design",
+         "ar": "التصميم"
+        }
+       },
+       {
+        "key": "o6",
+        "label": {
+         "en": "DevOps",
+         "ar": "DevOps"
+        }
+       }
+      ]
+     },
+     {
+      "key": "level",
+      "type": "scale",
+      "title": {
+       "en": "How confident are you in your strongest skill?",
+       "ar": "ما مدى ثقتك في أقوى مهاراتك؟"
+      },
+      "required": true,
+      "min": 1,
+      "max": 5,
+      "minLabel": {
+       "en": "Beginner",
+       "ar": "مبتدئ"
+      },
+      "maxLabel": {
+       "en": "Expert",
+       "ar": "خبير"
+      }
+     },
+     {
+      "key": "learn",
+      "type": "short_text",
+      "title": {
+       "en": "What do you want to learn next?",
+       "ar": "ماذا تريد أن تتعلم بعد ذلك؟"
+      },
+      "required": false
+     }
+    ]
+   }
+  ]
+ }
+}
