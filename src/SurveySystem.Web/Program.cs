@@ -67,9 +67,12 @@ builder.Services.AddSingleton<Templates>();
 builder.Services.AddSingleton<IEmailSender>(sp => config["Email:Provider"] switch
 {
     "Smtp" => ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp),
+    "Brevo" => ActivatorUtilities.CreateInstance<BrevoEmailSender>(sp,
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient("brevo")),
     "File" => ActivatorUtilities.CreateInstance<FileEmailSender>(sp),
     _ => ActivatorUtilities.CreateInstance<LogEmailSender>(sp),
 });
+builder.Services.AddHttpClient("brevo", c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<OutboxWorker>();
 builder.Services.AddSingleton<RetentionWorker>();
 if (!isCli)

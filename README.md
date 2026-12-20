@@ -71,7 +71,7 @@ Settings live in `appsettings.json` and can be overridden with environment varia
 | `Security:CookieSecure` | `Always` | `SameAsRequest` only for local HTTP |
 | `Security:KnownProxies` / `KnownNetworks` | [] | Only these may set the client IP (`X-Forwarded-For`) |
 | `Security:MetricsToken` | — | Bearer token for `/metrics` (404 if unset outside Development) |
-| `Email:Provider` | `Log` | `Log`, `File` or `Smtp` (+ `Email:Smtp:*`) |
+| `Email:Provider` | `Log` | `Log`, `File`, `Smtp` (+ `Email:Smtp:*`) or `Brevo` (+ `Email:Brevo:ApiKey`, HTTPS API for hosts that block SMTP) |
 | `Email:DailyCap` | 500 | Hard cap on e-mails per UTC day (cost guard) |
 | `Outbox:Enabled` | true | Kill switch for outgoing e-mail |
 | `Database:MigrateOnStartup` / `CreateIfMissing` | true / true | Turn off when migrations run as a release step |
@@ -114,6 +114,7 @@ tools/                       palette generator, string generator, dev seed data
 - [Security review](docs/SECURITY.md): attack surface, each threat, the fix, the proving test, residual risk
 - [Load and failure test report](docs/LOAD-TEST-REPORT.md): measured before/after numbers
 - [Operations runbook](docs/OPERATIONS.md): deploy, backups and restore drill, SPOFs, alerts, cost caps
+- [Deploying to MonsterASP.NET](docs/DEPLOY-MONSTERASP.md): free hosting, automatic deploy after every green merge to main
 - [Deploying to Cloudflare](docs/DEPLOY-CLOUDFLARE.md): Worker + container, Azure SQL free offer, one-click GitHub Actions deploy
 - [Privacy and compliance](docs/PRIVACY-COMPLIANCE.md): what the code handles vs. what needs a lawyer
 

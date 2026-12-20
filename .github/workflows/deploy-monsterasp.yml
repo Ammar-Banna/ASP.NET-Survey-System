@@ -1,0 +1,122 @@
+name: Deploy to MonsterASP
+
+# Runs by itself after "ci" passes on main (once the MONSTERASP_DEPLOY variable is "true"),
+# or by hand from the Actions tab. Setup: docs/DEPLOY-MONSTERASP.md
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-monsterasp
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.MONSTERASP_DEPLOY == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: windows-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Deploy exactly the commit that CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check required settings
+        shell: pwsh
+        env:
+          SITE: ${{ secrets.MONSTERASP_SITE }}
+          SERVER: ${{ secrets.MONSTERASP_SERVER }}
+          USER: ${{ secrets.MONSTERASP_USERNAME }}
+          PASS: ${{ secrets.MONSTERASP_PASSWORD }}
+          SQL: ${{ secrets.MONSTERASP_SQL_CONNECTION_STRING }}
+          URL: ${{ vars.PUBLIC_BASE_URL }}
+        run: |
+          $missing = @('SITE','SERVER','USER','PASS','SQL','URL') | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) { $missing | ForEach-Object { Write-Output "::error::Missing setting $_ (see docs/DEPLOY-MONSTERASP.md)" }; exit 1 }
+          if ($env:PASS -match "['`"]") { Write-Output "::error::The Web Deploy password must not contain quote characters; set a new one in the MonsterASP panel"; exit 1 }
+
+      # 256 MB of RAM on the free plan: workstation GC keeps the app small.
+      - name: Publish
+        run: >
+          dotnet publish src/SurveySystem.Web/SurveySystem.Web.csproj -c Release -o publish
+          -p:EnvironmentName=Production -p:ServerGarbageCollection=false -p:ConcurrentGarbageCollection=false
+
+      # Settings are written into the published folder only; they never enter the repository.
+      - name: Write production settings
+        shell: pwsh
+        env:
+          SQL: ${{ secrets.MONSTERASP_SQL_CONNECTION_STRING }}
+          URL: ${{ vars.PUBLIC_BASE_URL }}
+          BREVO_KEY: ${{ secrets.BREVO_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_FROM_NAME: ${{ vars.EMAIL_FROM_NAME }}
+          ADMIN_USER: ${{ secrets.BOOTSTRAP_ADMIN_USER }}
+          ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+        run: |
+          $settings = [ordered]@{
+            ConnectionStrings = @{ Survey = $env:SQL }
+            Survey = @{ PublicBaseUrl = $env:URL.TrimEnd('/') }
+          }
+          if ($env:BREVO_KEY) {
+            $settings.Email = [ordered]@{ Provider = 'Brevo'; Brevo = @{ ApiKey = $env:BREVO_KEY } }
+            if ($env:EMAIL_FROM) { $settings.Email.FromAddress = $env:EMAIL_FROM }
+            if ($env:EMAIL_FROM_NAME) { $settings.Email.FromName = $env:EMAIL_FROM_NAME }
+          }
+          if ($env:ADMIN_USER -and $env:ADMIN_PASSWORD) {
+            $settings.Bootstrap = @{ AdminUserName = $env:ADMIN_USER; AdminPassword = $env:ADMIN_PASSWORD }
+          }
+          if ($env:METRICS_TOKEN) { $settings.Security = @{ MetricsToken = $env:METRICS_TOKEN } }
+          $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 publish/appsettings.Production.json
+          Write-Output "Sections written: $($settings.Keys -join ', ')"
+
+      # Web Deploy straight to IIS. AppOffline releases the locked DLLs during the copy;
+      # DoNotDeleteRule keeps files the host keeps in the site folder (logs etc.).
+      - name: Deploy with Web Deploy
+        shell: pwsh
+        env:
+          SITE: ${{ secrets.MONSTERASP_SITE }}
+          SERVER: ${{ secrets.MONSTERASP_SERVER }}
+          USER: ${{ secrets.MONSTERASP_USERNAME }}
+          PASS: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: |
+          $server = ($env:SERVER -replace '^https?://', '' -replace '[:/].*$', '')
+          $msdeploy = 'C:\Program Files (x86)\IIS\Microsoft Web Deploy V3\msdeploy.exe'
+          $source = (Resolve-Path publish).Path
+          $dest = "contentPath='$($env:SITE)',computerName='https://$($server):8172/msdeploy.axd?site=$($env:SITE)',userName='$($env:USER)',password='$($env:PASS)',authType='Basic'"
+          & $msdeploy -verb:sync "-source:contentPath='$source'" "-dest:$dest" -allowUntrusted -enableRule:AppOffline -enableRule:DoNotDeleteRule -retryAttempts:3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Remove settings file
+        if: always()
+        shell: pwsh
+        run: Remove-Item publish/appsettings.Production.json -ErrorAction SilentlyContinue
+
+      - name: Smoke test
+        shell: pwsh
+        env:
+          URL: ${{ vars.PUBLIC_BASE_URL }}
+        run: |
+          $url = "$($env:URL.TrimEnd('/'))/health/ready"
+          for ($i = 1; $i -le 20; $i++) {
+            try {
+              $code = (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 60).StatusCode
+            } catch { $code = $_.Exception.Response.StatusCode.value__ }
+            Write-Output "attempt $($i): $code"
+            if ($code -eq 200) { exit 0 }
+            Start-Sleep -Seconds 15
+          }
+          Write-Output "::error::$url did not return 200"; exit 1

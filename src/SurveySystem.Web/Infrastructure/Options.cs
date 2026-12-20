@@ -42,7 +42,7 @@ public sealed class SecurityOptions
 
 public sealed class EmailOptions
 {
-    /// <summary>Log | File | Smtp</summary>
+    /// <summary>Log | File | Smtp | Brevo</summary>
     public string Provider { get; set; } = "Log";
     public string FromAddress { get; set; } = "no-reply@example.com";
     public string FromName { get; set; } = "Survey System";
@@ -50,6 +50,12 @@ public sealed class EmailOptions
     public string FileDirectory { get; set; } = "mail-drop";
     public int DailyCap { get; set; } = 500;
     public SmtpOptions Smtp { get; set; } = new();
+    public BrevoOptions Brevo { get; set; } = new();
+}
+
+public sealed class BrevoOptions
+{
+    public string ApiKey { get; set; } = "";
 }
 
 public sealed class SmtpOptions
