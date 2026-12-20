@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
@@ -46,6 +47,35 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSend
             await client.AuthenticateAsync(o.Smtp.UserName, o.Smtp.Password ?? "", ct);
         await client.SendAsync(EmailComposer.ToMime(email, o), ct);
         await client.DisconnectAsync(true, ct);
+    }
+}
+
+/// <summary>
+/// Sends through Brevo's HTTPS API (port 443) for hosts that block outgoing SMTP, such as free
+/// shared hosting. A non-2xx answer throws, so the outbox retries with backoff.
+/// </summary>
+public sealed class BrevoEmailSender(HttpClient http, IOptions<EmailOptions> options) : IEmailSender
+{
+    private static readonly Uri Endpoint = new("https://api.brevo.com/v3/smtp/email");
+
+    public async Task SendAsync(OutgoingEmail email, CancellationToken ct)
+    {
+        var o = options.Value;
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+        {
+            Content = JsonContent.Create(new
+            {
+                sender = new { name = o.FromName, email = o.FromAddress },
+                to = new[] { new { email = email.To } },
+                subject = email.Subject,
+                textContent = email.TextBody,
+                headers = new Dictionary<string, string> { ["Auto-Submitted"] = "auto-generated" },
+            }),
+        };
+        request.Headers.Add("api-key", o.Brevo.ApiKey);
+        request.Headers.Accept.ParseAdd("application/json");
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
     }
 }
 
