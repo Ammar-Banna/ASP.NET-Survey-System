@@ -176,6 +176,9 @@ builder.Services.Configure<RequestLocalizationOptions>(o =>
     o.RequestCultureProviders = [new CookieRequestCultureProvider()];
 });
 
+// Secure-only cookies mean an https-only site: plain http gets a permanent redirect (see pipeline).
+builder.Services.AddHttpsRedirection(o => { o.RedirectStatusCode = StatusCodes.Status308PermanentRedirect; o.HttpsPort = 443; });
+
 // ---------- Reverse proxy: trust X-Forwarded-* ONLY from configured proxies (anti IP-spoofing) ----------
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
@@ -276,6 +279,11 @@ await Cli.BootstrapAdminAsync(app);
 
 // ---------- Pipeline ----------
 app.UseForwardedHeaders();
+// With Security:CookieSecure=Always the antiforgery and auth cookies refuse plain http (a 500 on every
+// form page). Redirect instead. Health and metrics stay reachable over http for local probes.
+if (cookieSecure == CookieSecurePolicy.Always)
+    app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/metrics"),
+        b => b.UseHttpsRedirection());
 if (app.Environment.IsDevelopment()) app.UseDeveloperExceptionPage();
 else
 {

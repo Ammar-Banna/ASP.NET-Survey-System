@@ -21,6 +21,31 @@ public class AdminSecurityTests(SqlServerFixture sql) : IntegrationBase(sql)
         Assert.StartsWith("/Admin/Login?ReturnUrl=", res.Headers.Location!.OriginalString);
     }
 
+    private HttpClient PlainHttp() => App.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+    {
+        AllowAutoRedirect = false,
+        BaseAddress = new Uri("http://survey.test"),
+    });
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/Account/Login?ReturnUrl=%2FMe")]
+    public async Task Plain_http_is_redirected_to_https_instead_of_failing(string url)
+    {
+        // Secure-only cookies cannot work over http; answering 500 (antiforgery refuses) hid that.
+        var res = await PlainHttp().GetAsync(url);
+        Assert.Equal(HttpStatusCode.PermanentRedirect, res.StatusCode);
+        Assert.Equal("https://survey.test" + url, res.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public async Task Health_probes_still_answer_over_plain_http()
+    {
+        // Container and load-balancer health checks call http://localhost directly.
+        var res = await PlainHttp().GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
     [Fact]
     public async Task Passwords_are_hashed_never_stored_in_plain_text()
     {
