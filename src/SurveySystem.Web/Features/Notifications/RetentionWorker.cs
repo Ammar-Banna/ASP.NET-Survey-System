@@ -6,7 +6,7 @@ namespace SurveySystem.Web.Features.Notifications;
 
 /// <summary>
 /// Data minimisation: deletes responses past the retention period, delivered/dead outbox rows
-/// (they contain e-mail addresses) and logged errors after 14 days, and audit events after 1 year. Idempotent, batched,
+/// (they contain e-mail addresses) and logged errors after 14 days, trashed surveys after 7 days, and audit events after 1 year. Idempotent, batched,
 /// safe if several instances run it concurrently.
 /// </summary>
 public sealed class RetentionWorker(Db db, IOptions<SurveyOptions> options, ILogger<RetentionWorker> logger) : BackgroundService
@@ -46,6 +46,13 @@ public sealed class RetentionWorker(Db db, IOptions<SurveyOptions> options, ILog
             "DELETE FROM dbo.AccountTokens WHERE ExpiresAt < DATEADD(DAY, -1, SYSUTCDATETIME())", cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM dbo.AuditEvents WHERE OccurredAt < DATEADD(DAY, -365, SYSUTCDATETIME())", cancellationToken: ct));
+        // Surveys past the 7-day trash (D-19), a few at a time: each one cascades to all of its answers.
+        int purged;
+        do
+        {
+            purged = await connection.ExecuteAsync(new CommandDefinition(
+                "DELETE TOP (20) FROM dbo.Surveys WHERE DeletedAt < DATEADD(DAY, -7, SYSUTCDATETIME())", commandTimeout: 120, cancellationToken: ct));
+        } while (purged == 20);
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM dbo.ErrorLog WHERE OccurredAt < DATEADD(DAY, -14, SYSUTCDATETIME())", cancellationToken: ct));
         if (total > 0) logger.LogInformation("Retention deleted {Count} expired responses", total);

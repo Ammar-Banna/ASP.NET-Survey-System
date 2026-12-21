@@ -78,6 +78,7 @@ public class EditModel(SurveyStore store, Loc loc, IOptions<PlatformOptions> pla
     {
         if (!await Store.DeleteAsync(OwnerId, id, ct)) return NotFound();
         TempData["Flash"] = "Flash.SurveyDeleted";
+        TempData["UndoId"] = id;
         return Redirect("/Me");
     }
 }

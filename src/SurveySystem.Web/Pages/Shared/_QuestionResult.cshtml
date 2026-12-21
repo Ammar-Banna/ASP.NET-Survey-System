@@ -8,6 +8,8 @@
     string N(decimal? d) => d is null ? "—" : d.Value.ToString("0.##", ci);
     string P(double d) => d.ToString("0", ci) + "%";
     var titleId = "r-" + q.Key;
+    // Below this many answers one person moves a percentage by 20 points or more: say so next to the chart.
+    const int SmallSample = 5;
     var canFilter = Model.FilterBase is not null && (QuestionTypes.CanBranch(q.Type) || q.Type == QuestionTypes.Multi);
 }
 <article class="card result-q" aria-labelledby="@titleId" id="res-@q.Key">
@@ -20,6 +22,10 @@
         </p>
     </header>
 
+    @if (r.Answered is > 0 and < SmallSample)
+    {
+        <p class="small-sample small"><partial name="_Icon" model="@("info")" /><span>@L["Results.SmallSample", r.Answered]</span></p>
+    }
     @if (r.Answered == 0)
     {
         <p class="muted empty-line">@L["Results.NoAnswers"]</p>
@@ -40,6 +46,10 @@
                 </li>
             }
         </ul>
+        @if (q.Type == QuestionTypes.Multi)
+        {
+            <p class="small muted">@L["Results.MultiNote"]</p>
+        }
         @if (def.Settings.Quiz && q.Options.Any(o => o.Correct) && q.Type != QuestionTypes.Multi)
         {
             <p class="small muted">@L["Results.CorrectRate", P(100.0 * r.CorrectCount / Math.Max(1, r.Answered))]</p>

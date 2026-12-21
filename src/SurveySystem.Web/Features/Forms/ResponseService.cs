@@ -69,7 +69,7 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, S
                 await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
                 var admitted = await c.ExecuteAsync(new CommandDefinition("""
                     UPDATE dbo.Surveys SET ResponseCount = ResponseCount + 1, LastResponseAt = SYSUTCDATETIME()
-                     WHERE SurveyID = @id AND Status = 1 AND PublishedVersion IS NOT NULL
+                     WHERE SurveyID = @id AND Status = 1 AND PublishedVersion IS NOT NULL AND DeletedAt IS NULL
                        AND (CloseAt IS NULL OR CloseAt > SYSUTCDATETIME())
                        AND (MaxResponses IS NULL OR ResponseCount < MaxResponses)
                        AND ResponseCount < @platformMax

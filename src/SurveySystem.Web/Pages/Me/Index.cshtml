@@ -5,6 +5,15 @@
     ViewData["Title"] = L["Me.Title"];
     var ci = System.Globalization.CultureInfo.CurrentCulture;
 }
+@if (Model.UndoId is int undoId)
+{
+    TempData.Remove("Flash");   // the notice below replaces the short-lived toast: an Undo must not vanish after 4 seconds
+    <div class="notice notice-info undo-notice" role="status">
+        <partial name="_Icon" model="@("trash")" />
+        <p>@L["Flash.SurveyDeleted"]</p>
+        <form method="post" asp-page-handler="Restore" asp-route-id="@undoId"><button type="submit" class="btn btn-secondary btn-sm"><partial name="_Icon" model="@("refresh")" /><span>@L["Trash.Undo"]</span></button></form>
+    </div>
+}
 <partial name="_Flash" />
 @if (Model.Welcome)
 {
@@ -62,3 +71,25 @@
         </div>
     }
 </div>
+
+@if (Model.Trash.Count > 0)
+{
+    <section class="trash" aria-labelledby="trash-title">
+        <h2 id="trash-title" class="section-title"><partial name="_Icon" model="@("trash")" /><span>@L["Trash.Title"]</span></h2>
+        <p class="muted small">@L["Trash.Lead", SurveyStore.TrashDays]</p>
+        <ul class="trash-list">
+        @foreach (var t in Model.Trash)
+        {
+            <li class="trash-item">
+                <div>
+                    <p class="trash-name" dir="auto">@t.Title</p>
+                    <p class="muted small">@t.ResponseCount.ToString(ci) @L["Me.Responses"] · @L["Trash.PurgeOn", t.PurgeAt.ToString("d MMM", ci)]</p>
+                </div>
+                <form method="post" asp-page-handler="Restore" asp-route-id="@t.SurveyID">
+                    <button type="submit" class="btn btn-ghost btn-sm" aria-label="@L["Trash.RestoreNamed", t.Title]"><partial name="_Icon" model="@("refresh")" /><span>@L["Trash.Restore"]</span></button>
+                </form>
+            </li>
+        }
+        </ul>
+    </section>
+}
