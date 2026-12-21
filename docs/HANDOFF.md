@@ -16,5 +16,8 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 | Owner actions | Create the UptimeRobot monitor; add the Turnstile and backup secrets when those phases land (each phase's doc says which). |
 
 ## Gotchas
+- The outbox sends account mail (verify, reset) before survey confirmations; the daily cap still covers both. The compose stack lifts the cap because the load smokes queue hundreds of confirmations.
+- Sign-up requires `AcceptTerms=true`. Test helpers and `tests/load/platform.js` send it; any new sign-up helper must too.
+- Turnstile runs only when both `Captcha:SiteKey` and `Captcha:SecretKey` are set; the widget's origin is added to the CSP on the sign-up page only.
 - CI's k6 smoke in the container job sometimes times out on SQL; re-running the failed job passes. Pre-existing, not caused by changes.
 - Kestrel limits in `Program.cs` do not apply under IIS in-process hosting; IIS limits do.

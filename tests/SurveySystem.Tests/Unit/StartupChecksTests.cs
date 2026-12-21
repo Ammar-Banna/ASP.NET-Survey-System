@@ -38,6 +38,10 @@ public class StartupChecksTests
         Assert.Contains(StartupChecks.Problems(Config(("Email:Provider", provider))), p => p.Contains(expected));
 
     [Fact]
+    public void Captcha_needs_both_keys() =>
+        Assert.Contains(StartupChecks.Problems(Config(("Captcha:SiteKey", "only-one"))), p => p.Contains("Captcha"));
+
+    [Fact]
     public void Brevo_with_key_passes() =>
         Assert.Empty(StartupChecks.Problems(Config(("Email:Provider", "Brevo"), ("Email:Brevo:ApiKey", "k"))));
 

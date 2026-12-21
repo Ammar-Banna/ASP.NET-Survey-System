@@ -71,6 +71,8 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
           METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
           DB_LIMIT_MB: ${{ vars.DB_LIMIT_MB }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
         run: |
           $settings = [ordered]@{
             ConnectionStrings = @{ Survey = $env:SQL }
@@ -85,6 +87,9 @@ jobs:
           }
           if ($env:ADMIN_USER -and $env:ADMIN_PASSWORD) {
             $settings.Bootstrap = @{ AdminUserName = $env:ADMIN_USER; AdminPassword = $env:ADMIN_PASSWORD }
+          }
+          if ($env:TURNSTILE_SITE_KEY -and $env:TURNSTILE_SECRET_KEY) {
+            $settings.Captcha = @{ SiteKey = $env:TURNSTILE_SITE_KEY; SecretKey = $env:TURNSTILE_SECRET_KEY }
           }
           if ($env:METRICS_TOKEN) { $settings.Security = @{ MetricsToken = $env:METRICS_TOKEN } }
           $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 publish/appsettings.Production.json

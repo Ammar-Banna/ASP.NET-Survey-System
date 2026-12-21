@@ -27,11 +27,30 @@
             <p class="field-error" id="Email-error" hidden="@(Model.Error("Email") is null)">@(Model.Error("Email") is { } e2 ? L[e2] : "")</p>
         </div>
         <partial name="_PasswordField" model="@(("Password", "Login.Password", "new-password", Model.Error("Password"), true))" />
+        @if (Model.Captcha)
+        {
+            <div class="field">
+                <div class="cf-turnstile" data-sitekey="@Model.CaptchaSiteKey" data-language="@SurveySystem.Web.Localization.Loc.CurrentCulture" data-size="flexible"></div>
+                <p class="field-error" id="Captcha-error" role="alert" hidden="@(Model.Error("Captcha") is null)">@(Model.Error("Captcha") is { } e3 ? L[e3] : "")</p>
+            </div>
+        }
+        <div class="field">
+            <label class="check-line" for="AcceptTerms">
+                <input id="AcceptTerms" type="checkbox" name="AcceptTerms" value="true" checked="@Model.AcceptTerms" required aria-invalid="@(Model.Error("Terms") is null ? "false" : "true")" aria-describedby="Terms-error" />
+                <span>@L["Account.Register.Accept.Before", Model.MinimumAge] <a href="/Terms" target="_blank" rel="noopener">@L["Terms.Link"]</a> @L["Account.Register.Accept.And"]<a href="/Privacy" target="_blank" rel="noopener">@L["Field.Consent.Link"]</a>@L["Field.Consent.After"]</span>
+            </label>
+            <p class="field-error" id="Terms-error" hidden="@(Model.Error("Terms") is null)">@(Model.Error("Terms") is { } e4 ? L[e4] : "")</p>
+        </div>
         <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Account.Register.Busy"]">
             <span class="btn-label">@L["Account.Register.Submit"]</span><span class="btn-progress" aria-hidden="true"></span>
         </button>
-        <p class="hint">@L["Account.Register.Terms.Before"] <a href="/Privacy">@L["Field.Consent.Link"]</a>@L["Field.Consent.After"]</p>
     </form>
     }
     <p class="auth-switch">@L["Account.HaveAccount"] <a href="/Account/Login">@L["Account.Login.Submit"]</a></p>
 </section>
+@if (Model.Captcha && Model.RegistrationOpen)
+{
+    @section Scripts {
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    }
+}
