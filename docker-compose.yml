@@ -13,6 +13,7 @@ x-app: &app
     ConnectionStrings__Survey: "Server=sql,1433;Database=SurveyDb;User Id=sa;Password=${SQL_SA_PASSWORD:-Dev_Passw0rd!};TrustServerCertificate=True;Encrypt=True;Max Pool Size=200;Connect Timeout=5"
     Survey__PublicBaseUrl: "http://localhost:8080"
     Security__CookieSecure: "SameAsRequest"     # local http only; production keeps "Always"
+    Startup__SkipChecks: "true"                  # local http stack; real deployments keep the production settings checks
     Security__KnownNetworks__0: "172.16.0.0/12"  # trust X-Forwarded-For only from the compose network (Caddy)
     Security__MetricsToken: "${METRICS_TOKEN:-local-metrics-token}"
     Email__Provider: "Smtp"

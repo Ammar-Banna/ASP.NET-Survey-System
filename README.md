@@ -72,7 +72,7 @@ Settings live in `appsettings.json` and can be overridden with environment varia
 | `Security:KnownProxies` / `KnownNetworks` | [] | Only these may set the client IP (`X-Forwarded-For`) |
 | `Security:MetricsToken` | — | Bearer token for `/metrics` (404 if unset outside Development) |
 | `Email:Provider` | `Log` | `Log`, `File`, `Smtp` (+ `Email:Smtp:*`) or `Brevo` (+ `Email:Brevo:ApiKey`, HTTPS API for hosts that block SMTP) |
-| `Email:DailyCap` | 500 | Hard cap on e-mails per UTC day (cost guard) |
+| `Email:DailyCap` | 300 | Hard cap on e-mails per UTC day (cost guard) |
 | `Outbox:Enabled` | true | Kill switch for outgoing e-mail |
 | `Database:MigrateOnStartup` / `CreateIfMissing` | true / true | Turn off when migrations run as a release step |
 | `Platform:RegistrationOpen` | true | Close new sign-ups without a deploy |

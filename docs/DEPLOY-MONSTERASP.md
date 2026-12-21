@@ -52,9 +52,16 @@ Once `MONSTERASP_DEPLOY` is `true`: **Actions → Deploy to MonsterASP → Run w
 1. Builds the app on a Windows runner.
 2. Writes `appsettings.Production.json` from the secrets into the published folder only. It never enters the repository.
 3. Copies the site with Web Deploy, taking it offline for a few seconds.
-4. Waits until `PUBLIC_BASE_URL/health/ready` answers 200.
+4. Waits until `PUBLIC_BASE_URL/health/ready` answers 200 **and** `/health/live` reports the commit just deployed, then checks that the home, sign-in, sign-up and privacy pages answer 200.
+5. Tags the commit `release-YYYYMMDD-HHMM-<sha>`. The tags are the release history.
 
-Database tables are created automatically on the first start.
+Database tables are created automatically on the first start. In Production the app refuses to start on settings that would break quietly (a `PublicBaseUrl` that is not https or still `example.com`, Brevo selected without a key); the reason is in the host's stdout log.
+
+### Rolling back
+
+Run the workflow again with **ref** set to an earlier `release-…` tag. The code goes back; the database stays as it is, which is safe because migrations only ever add tables and columns (see `docs/DECISIONS.md`, D-12). A release that would drop or rename anything is split in two: first stop using it, later remove it.
+
+The downtime per deploy is the few seconds Web Deploy keeps the site offline. A zero-downtime switch needs two instances, which the free plan does not have.
 
 ## Notes
 

@@ -4,11 +4,17 @@ name: Deploy to MonsterASP
 # Merges to main never deploy by themselves. The MONSTERASP_DEPLOY variable is a safety
 # switch: while it is not "true", even a manual run deploys nothing.
 # Setup: docs/DEPLOY-MONSTERASP.md
+# Rollback: run it again with "ref" set to an earlier release tag (release-YYYYMMDD-HHMM-<sha>).
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to deploy (an earlier release tag rolls back)"
+        required: false
+        default: main
 
 permissions:
-  contents: read
+  contents: write   # only to push the release tag after a successful deploy
 
 concurrency:
   group: deploy-monsterasp
@@ -21,6 +27,8 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'main' }}
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -42,9 +50,13 @@ jobs:
 
       # 256 MB of RAM on the free plan: workstation GC keeps the app small.
       - name: Publish
-        run: >
-          dotnet publish src/SurveySystem.Web/SurveySystem.Web.csproj -c Release -o publish
-          -p:EnvironmentName=Production -p:ServerGarbageCollection=false -p:ConcurrentGarbageCollection=false
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          dotnet publish src/SurveySystem.Web/SurveySystem.Web.csproj -c Release -o publish `
+            -p:EnvironmentName=Production -p:ServerGarbageCollection=false -p:ConcurrentGarbageCollection=false `
+            -p:SourceRevisionId=$sha
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Settings are written into the published folder only; they never enter the repository.
       - name: Write production settings
@@ -97,29 +109,51 @@ jobs:
         shell: pwsh
         run: Remove-Item publish/appsettings.Production.json -ErrorAction SilentlyContinue
 
+      # The site must answer on the release just deployed, and the main pages must render.
       - name: Smoke test
         shell: pwsh
         env:
           URL: ${{ vars.PUBLIC_BASE_URL }}
         run: |
           $base = $env:URL.TrimEnd('/')
-          $url = "$base/health/ready"
+          $sha = (git rev-parse HEAD).Trim()
+          $ready = $false
           for ($i = 1; $i -le 20; $i++) {
-            $code = $null; $reason = ''
+            $code = $null; $reason = ''; $version = ''
             try {
-              $code = (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 60).StatusCode
+              $code = (Invoke-WebRequest "$base/health/ready" -UseBasicParsing -TimeoutSec 60).StatusCode
+              $version = (Invoke-RestMethod "$base/health/live" -TimeoutSec 30).version
             } catch {
               $code = $_.Exception.Response.StatusCode.value__
               $reason = $_.Exception.Message
             }
-            Write-Output "attempt $($i): $code $reason"
-            if ($code -eq 200) { exit 0 }
+            Write-Output "attempt $($i): $code $version $reason"
+            if ($code -eq 200 -and $version -like "*$sha*") { $ready = $true; break }
             Start-Sleep -Seconds 15
           }
-          # No answer over HTTPS: check plain HTTP, to tell "HTTPS not active" from "site down".
-          $http = $base -replace '^https://', 'http://'
-          try {
-            $r = Invoke-WebRequest "$http/health/live" -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0 -SkipHttpErrorCheck
-            Write-Output "plain HTTP /health/live answered $($r.StatusCode)"
-          } catch { Write-Output "plain HTTP /health/live failed: $($_.Exception.Message)" }
-          Write-Output "::error::$url did not return 200"; exit 1
+          if (-not $ready) {
+            # No answer over HTTPS: check plain HTTP, to tell "HTTPS not active" from "site down".
+            $http = $base -replace '^https://', 'http://'
+            try {
+              $r = Invoke-WebRequest "$http/health/live" -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0 -SkipHttpErrorCheck
+              Write-Output "plain HTTP /health/live answered $($r.StatusCode)"
+            } catch { Write-Output "plain HTTP /health/live failed: $($_.Exception.Message)" }
+            Write-Output "::error::$base did not come up on release $sha"; exit 1
+          }
+          $failed = $false
+          foreach ($path in '/', '/Account/Login', '/Account/Register', '/Privacy') {
+            try { $c = (Invoke-WebRequest "$base$path" -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0).StatusCode }
+            catch { $c = $_.Exception.Response.StatusCode.value__ }
+            Write-Output "$path -> $c"
+            if ($c -ne 200) { $failed = $true }
+          }
+          if ($failed) { Write-Output "::error::A main page did not return 200"; exit 1 }
+
+      # A tag per release: the list of tags is the release history, and any of them can be redeployed.
+      - name: Tag release
+        shell: pwsh
+        run: |
+          $tag = "release-$((Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmm'))-$((git rev-parse --short HEAD).Trim())"
+          git tag $tag
+          git push origin $tag
+          Write-Output "Released as $tag"

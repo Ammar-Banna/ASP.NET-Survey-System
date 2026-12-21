@@ -128,7 +128,7 @@ Costs are approximate list prices (December 2026) for a small production deploym
 | Monitoring + alerts | OpenTelemetry + Prometheus rules | Grafana Cloud free tier (Prometheus + alerting), or Azure Monitor | Datadog, New Relic | $0–20 |
 | Error tracking | Structured logs with trace ids | Sentry (developer plan) or Application Insights | — | $0–26 |
 
-**Worst-case monthly spend** with the caps in this repo is bounded by: fixed hosting + SQL (known), e-mail ≤ `Email:DailyCap` × 31 (500 × 31 = 15,500 e-mails ≈ $1.55 on SES), no metered serverless functions, no AI calls. See "Cost caps" in `OPERATIONS.md`.
+**Worst-case monthly spend** with the caps in this repo is bounded by: fixed hosting + SQL (known), e-mail ≤ `Email:DailyCap` × 31 (300 × 31 = 9,300 e-mails, inside the Brevo free quota), no metered serverless functions, no AI calls. See "Cost caps" in `OPERATIONS.md`.
 
 ### Why not a BaaS (Supabase/Firebase)?
 
