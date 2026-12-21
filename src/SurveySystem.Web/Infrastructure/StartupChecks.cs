@@ -52,4 +52,14 @@ public static class AppVersion
 {
     public static readonly string Value =
         typeof(AppVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+
+    /// <summary>"1.0.0+<40-char sha>" → "1.0.0 · abc1234": what a person compares with the release tag.</summary>
+    public static string Short(string? version)
+    {
+        if (string.IsNullOrEmpty(version)) return "";
+        var plus = version.IndexOf('+');
+        if (plus < 0) return version;
+        var sha = version[(plus + 1)..];
+        return $"{version[..plus]} · {(sha.Length > 7 ? sha[..7] : sha)}";
+    }
 }

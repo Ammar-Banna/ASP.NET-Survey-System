@@ -1,0 +1,106 @@
+@page
+@model SurveySystem.Web.Pages.Admin.HealthModel
+@using SurveySystem.Web.Infrastructure
+@{
+    ViewData["Title"] = L["Health.Title"];
+    ViewData["NoIndex"] = true;
+    var st = Model.Storage;
+}
+<partial name="_AdminNav" />
+<header class="page-head">
+    <div><h1>@L["Health.Title"]</h1><p class="muted">@L["Health.Lead"]</p></div>
+</header>
+<section class="stat-grid three" aria-label="@L["Health.Title"]" tabindex="0">
+    <article class="stat card"><h2 class="stat-label">@L["Health.Version"]</h2><p class="stat-value small-value tabular" dir="ltr" title="@AppVersion.Value">@AppVersion.Short(AppVersion.Value)</p></article>
+    <article class="stat card @(st.Level == StorageLevel.Ok ? "" : "stat-alert")"><h2 class="stat-label">@L["Health.Storage"]</h2>
+        @if (st.LimitBytes > 0)
+        {
+            <p class="stat-value tabular">@(st.Percent)%</p>
+            <p class="stat-sub">@L["Health.Storage.Of", st.UsedBytes / 1048576, st.LimitBytes / 1048576]</p>
+        }
+        else
+        {
+            <p class="stat-value small-value">@L["Health.Storage.NoLimit"]</p>
+        }
+    </article>
+    <article class="stat card"><h2 class="stat-label">@L["Health.Alerts"]</h2>
+        @if (Model.AlertsTo is { } to)
+        {
+            <p class="stat-value small-value" dir="ltr">@to</p>
+            <p class="stat-sub">@L["Health.Alerts.On", Model.AlertsPerDay]</p>
+        }
+        else
+        {
+            <p class="stat-value small-value">@L["Health.Alerts.Off"]</p>
+            <p class="stat-sub">@L["Health.Alerts.How"]</p>
+        }
+    </article>
+</section>
+
+<section class="card">
+    <h2 class="section-title">@L["Health.Daily", SurveySystem.Web.Features.Admin.OpsReport.Days]</h2>
+    <p class="muted small">@L["Health.Daily.Note"]</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Health.Daily", SurveySystem.Web.Features.Admin.OpsReport.Days]">
+        <table class="data-table">
+            <thead><tr>
+                <th scope="col">@L["Health.Col.Day"]</th>
+                <th scope="col" class="num">@L["Health.Col.SignUps"]</th>
+                <th scope="col" class="num">@L["Health.Col.Surveys"]</th>
+                <th scope="col" class="num">@L["Health.Col.Answers"]</th>
+                <th scope="col" class="num">@L["Health.Col.Mails"]</th>
+                <th scope="col" class="num">@L["Health.Col.Errors"]</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var d in Model.Daily)
+            {
+                <tr>
+                    <th scope="row" class="tabular nowrap">@Formatting.Date(d.Day)</th>
+                    <td class="num tabular">@Formatting.Exact(d.SignUps)</td>
+                    <td class="num tabular">@Formatting.Exact(d.Surveys)</td>
+                    <td class="num tabular">@Formatting.Exact(d.Answers)</td>
+                    <td class="num tabular">@Formatting.Exact(d.MailsSent)</td>
+                    <td class="num tabular">@if (d.Errors > 0) {<span class="badge badge-danger">@Formatting.Exact(d.Errors)</span>} else {<text>0</text>}</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot><tr>
+                <th scope="row">@L["Health.Total"]</th>
+                <td class="num tabular">@Formatting.Exact(Model.Daily.Sum(d => d.SignUps))</td>
+                <td class="num tabular">@Formatting.Exact(Model.Daily.Sum(d => d.Surveys))</td>
+                <td class="num tabular">@Formatting.Exact(Model.Daily.Sum(d => d.Answers))</td>
+                <td class="num tabular">@Formatting.Exact(Model.Daily.Sum(d => d.MailsSent))</td>
+                <td class="num tabular">@Formatting.Exact(Model.Daily.Sum(d => d.Errors))</td>
+            </tr></tfoot>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <h2 class="section-title">@L["Health.Errors"]</h2>
+    @if (Model.Errors.Count == 0)
+    {
+        <div class="empty-state compact"><div class="empty-icon" aria-hidden="true"><partial name="_Icon" model="@("check-circle")" /></div><p class="muted">@L["Health.Errors.None"]</p></div>
+    }
+    else
+    {
+        <p class="muted small">@L["Health.Errors.Note"]</p>
+        <ul class="error-list">
+        @foreach (var e in Model.Errors)
+        {
+            <li class="error-item">
+                <details class="disclosure">
+                    <summary><span class="badge badge-danger tabular nowrap">× @Formatting.Exact(e.Occurrences)</span> <span class="error-msg" dir="ltr">@e.Message</span></summary>
+                    <dl class="summary-list">
+                        <div><dt>@L["Health.Err.Last"]</dt><dd class="tabular">@Formatting.DateTime(e.LastSeen)</dd></div>
+                        <div><dt>@L["Health.Err.First"]</dt><dd class="tabular">@Formatting.DateTime(e.FirstSeen)</dd></div>
+                        <div><dt>@L["Health.Err.Where"]</dt><dd dir="ltr">@e.Category @(e.Operation is null ? "" : "· " + e.Operation)</dd></div>
+                        @if (!string.IsNullOrEmpty(e.TraceId)) { <div><dt>@L["Health.Err.Trace"]</dt><dd dir="ltr"><code>@e.TraceId</code></dd></div> }
+                        <div><dt>@L["Health.Version"]</dt><dd dir="ltr" title="@e.AppVersion">@AppVersion.Short(e.AppVersion)</dd></div>
+                    </dl>
+                    @if (e.Exception is not null) { <pre class="error-trace" dir="ltr" tabindex="0">@e.Exception</pre> }
+                </details>
+            </li>
+        }
+        </ul>
+    }
+</section>

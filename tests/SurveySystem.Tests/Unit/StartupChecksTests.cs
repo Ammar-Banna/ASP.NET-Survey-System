@@ -62,3 +62,13 @@ public class StorageLevelTests
     public void Levels_follow_the_thresholds(long used, long limit, StorageLevel expected) =>
         Assert.Equal(expected, StorageGuard.LevelFor(used, limit, 85, 95));
 }
+
+public class AppVersionTests
+{
+    [Theory]
+    [InlineData("1.0.0+a615623a9c33772aac5adaa2487ee695136b2728", "1.0.0 · a615623")]
+    [InlineData("1.0.0", "1.0.0")]
+    [InlineData("", "")]
+    public void Short_version_keeps_the_release_and_seven_sha_characters(string full, string expected) =>
+        Assert.Equal(expected, SurveySystem.Web.Infrastructure.AppVersion.Short(full));
+}

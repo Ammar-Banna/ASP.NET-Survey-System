@@ -176,6 +176,14 @@ public sealed class OutboxWorker(
             return new OutgoingEmail(account.To, loc.Get(ac, subjectKey), text, messageId);
         }
 
+        if (message.MessageType == "admin-alert")
+        {
+            // Admin-only and English: it reports a problem, not a user's data (messages are scrubbed when logged).
+            var alert = JsonSerializer.Deserialize<AlertEmail>(message.Payload)!;
+            return new OutgoingEmail(alert.To, $"[{e.FromName}] {alert.Subject}",
+                $"{alert.Body}\n\n{baseUrl}/Admin/Health\n\nAt most one alert per problem per day is sent.", messageId);
+        }
+
         if (message.MessageType != "survey-confirmation")
             throw new InvalidOperationException($"Unknown outbox message type '{message.MessageType}'.");
         var payload = JsonSerializer.Deserialize<ConfirmationEmail>(message.Payload)!;
