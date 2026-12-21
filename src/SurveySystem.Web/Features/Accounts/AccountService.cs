@@ -348,7 +348,7 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
         c.ExecuteAsync("""
             INSERT INTO dbo.OutboxMessages (MessageType, Payload, DedupKey)
             SELECT @type, @payload, @dedup WHERE NOT EXISTS (SELECT 1 FROM dbo.OutboxMessages WHERE DedupKey = @dedup)
-            """, new { type, payload = JsonSerializer.Serialize(payload), dedup }, tx);
+            """, new { type, payload = JsonSerializer.Serialize(payload), dedup = Db.Key(dedup) }, tx);
 
     private static async Task<int?> ConsumeTokenAsync(SqlConnection c, SqlTransaction? tx, string? token, string purpose, CancellationToken ct)
     {

@@ -73,7 +73,8 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         if (!IsPublicId(publicId)) return null;
         await using var c = await db.OpenAsync(ct);
         return await c.QuerySingleOrDefaultAsync<SurveyRecord>(new CommandDefinition(
-            "SELECT " + Columns + " FROM dbo.Surveys WHERE PublicId = @publicId AND DeletedAt IS NULL", new { publicId }, cancellationToken: ct));
+            "SELECT " + Columns + " FROM dbo.Surveys WHERE PublicId = @publicId AND DeletedAt IS NULL",
+            new { publicId = new DbString { Value = publicId, IsAnsi = true, IsFixedLength = true, Length = 10 } }, cancellationToken: ct)); // CHAR(10): seek, not scan
     }
 
     /// <summary>Creates a draft. The per-account quota is enforced inside the transaction under a lock on the owner's row,

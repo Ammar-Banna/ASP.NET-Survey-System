@@ -1,4 +1,5 @@
 using System.Net;
+using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -73,6 +74,23 @@ public class ObservabilityTests(SqlServerFixture sql) : IntegrationBase(sql)
         Assert.Contains("Error: Db", alert.Subject);
         Assert.Contains("Database timeout", alert.TextBody);
         Assert.Contains("/Admin/Health", alert.TextBody);
+    }
+
+    [Fact]
+    public async Task Raising_an_alert_does_not_wait_for_answers_being_saved()
+    {
+        // An answer mid-transaction holds a lock on its confirmation mail row. The alert's daily count must skip it,
+        // not wait for it: during an error storm that wait would stall every answer behind it.
+        await using var c = await App.DbAsync();
+        await using var tx = c.BeginTransaction();
+        await c.ExecuteAsync("INSERT INTO dbo.OutboxMessages (MessageType, Payload, DedupKey) VALUES ('survey-confirmation', '{}', 'in-flight-1')", transaction: tx);
+
+        var raise = App.Services.GetRequiredService<AdminAlerts>().RaiseAsync("probe", "Probe", "body");
+        var finished = await Task.WhenAny(raise, Task.Delay(TimeSpan.FromSeconds(5))) == raise;
+        tx.Rollback();
+
+        Assert.True(finished, "the alert waited for an unrelated in-flight answer");
+        Assert.True(await raise);
     }
 
     [Fact]

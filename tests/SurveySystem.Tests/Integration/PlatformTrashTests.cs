@@ -122,3 +122,44 @@ public partial class PlatformTests
         Assert.DoesNotContain("too few to draw conclusions", await owner.GetStringAsync($"/Me/Surveys/{id}/Results"));
     }
 }
+
+/// <summary>Hot lookups must seek their index: a scan waits on every row another request is still inserting.</summary>
+public partial class PlatformTests
+{
+    private async Task<bool> CompletesWhileAnotherInsertIsOpenAsync(string insertSql, Func<Task> action)
+    {
+        await using var c = await App.DbAsync();
+        await using var tx = c.BeginTransaction();
+        await Dapper.SqlMapper.ExecuteAsync(c, insertSql, transaction: tx);
+        var work = action();
+        var finished = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(5))) == work;
+        tx.Rollback();
+        await work;
+        return finished;
+    }
+
+    [Fact]
+    public async Task Opening_a_survey_does_not_wait_for_another_survey_being_created()
+    {
+        var (_, ownerId) = await MemberAsync("seek@example.com");
+        var (_, pid) = await PublishedAsync(ownerId);
+        var respondent = App.Browser();
+        Assert.True(await CompletesWhileAnotherInsertIsOpenAsync(
+            $"INSERT INTO dbo.Surveys (PublicId, OwnerID, Title, DraftJson) VALUES ('zzzzzzzzzz', {ownerId}, N'other', N'{{}}')",
+            async () => Assert.Equal(HttpStatusCode.OK, (await respondent.GetAsync("/s/" + pid)).StatusCode)),
+            "the public survey page scanned the Surveys table");
+    }
+
+    [Fact]
+    public async Task Queuing_a_reset_mail_does_not_wait_for_other_mail_being_queued()
+    {
+        await MemberAsync("seek-reset@example.com");
+        var client = App.Browser();
+        var (_, af) = await Html.GetFormAsync(client, "/Account/Forgot");
+        Assert.True(await CompletesWhileAnotherInsertIsOpenAsync(
+            "INSERT INTO dbo.OutboxMessages (MessageType, Payload, DedupKey) VALUES ('survey-confirmation', '{}', 'in-flight-2')",
+            async () => await client.PostAsync("/Account/Forgot", Html.Form(("__RequestVerificationToken", af), ("Email", "seek-reset@example.com")))),
+            "queuing account mail scanned the outbox");
+        Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM OutboxMessages WHERE MessageType = 'password-reset'"));
+    }
+}
