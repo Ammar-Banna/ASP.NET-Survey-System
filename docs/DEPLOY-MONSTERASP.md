@@ -1,11 +1,11 @@
 # Deploying to MonsterASP.NET (free plan)
 
 ```
-merge to main ─▶ ci (tests) ─▶ Deploy to MonsterASP ─▶ IIS site + SQL Server database
-                  green           Web Deploy, port 8172      on MonsterASP
+change ─▶ ci green ─▶ merge to main ─▶ owner tries it ─▶ "ارفع" / "انشر" ─▶ Deploy to MonsterASP
+                                                          (manual run)       Web Deploy, port 8172
 ```
 
-Once it is set up, **every change merged into `main` deploys itself** after the tests pass. You can also start a deploy by hand: **Actions → Deploy to MonsterASP → Run workflow**.
+**Release process:** tested changes are merged into `main`, the owner tries `main`, and only an explicit request to release ("ارفع" or "انشر") starts **Actions → Deploy to MonsterASP → Run workflow**. A merge never deploys by itself.
 
 The free plan used here: 1 site, 256 MB RAM, 1 GB SQL Server database, a `*.runasp.net` address, no card required. The free plan **does not allow sending e-mail over SMTP**. The app therefore sends mail through **Brevo's HTTPS API**, which has a free tier of about 300 e-mails a day.
 
@@ -44,11 +44,11 @@ Go to **Settings → Secrets and variables → Actions**.
 | Variable | `EMAIL_FROM` / `EMAIL_FROM_NAME` | the verified Brevo sender address, and a display name |
 | Secret | `BOOTSTRAP_ADMIN_USER` / `BOOTSTRAP_ADMIN_PASSWORD` | first platform admin, created only if none exists |
 | Secret | `METRICS_TOKEN` | optional, protects `/metrics` |
-| Variable | **`MONSTERASP_DEPLOY`** | **`true`**: turns on automatic deploys |
+| Variable | **`MONSTERASP_DEPLOY`** | safety switch: while it is not `true`, a manual run deploys nothing. The owner decides when to set it. |
 
-## 4. First deploy
+## 4. Releasing
 
-**Actions → Deploy to MonsterASP → Run workflow.** The job:
+Once `MONSTERASP_DEPLOY` is `true`: **Actions → Deploy to MonsterASP → Run workflow** on `main`. The job:
 1. Builds the app on a Windows runner.
 2. Writes `appsettings.Production.json` from the secrets into the published folder only. It never enters the repository.
 3. Copies the site with Web Deploy, taking it offline for a few seconds.
@@ -63,4 +63,4 @@ Database tables are created automatically on the first start.
 | Sleep | IIS stops the app after a quiet period. The first visit afterwards takes a few seconds. Queued e-mails go out once the app is awake. |
 | Space | Only answers are stored, as text. 1 GB holds hundreds of thousands of responses. Old data is removed after `Survey:RetentionDays` (730 days by default). |
 | Somee | Nothing here touches Somee. Keep the old site until the new one works. |
-| Turning it off | Set the `MONSTERASP_DEPLOY` variable to `false`. |
+| Turning it off | Set the `MONSTERASP_DEPLOY` variable to anything but `true`. |

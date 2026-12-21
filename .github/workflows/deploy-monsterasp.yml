@@ -1,12 +1,10 @@
 name: Deploy to MonsterASP
 
-# Runs by itself after "ci" passes on main (once the MONSTERASP_DEPLOY variable is "true"),
-# or by hand from the Actions tab. Setup: docs/DEPLOY-MONSTERASP.md
+# Manual only: runs when the owner asks for a release ("ارفع" / "انشر") after trying main.
+# Merges to main never deploy by themselves. The MONSTERASP_DEPLOY variable is a safety
+# switch: while it is not "true", even a manual run deploys nothing.
+# Setup: docs/DEPLOY-MONSTERASP.md
 on:
-  workflow_run:
-    workflows: [ci]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,17 +16,11 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      vars.MONSTERASP_DEPLOY == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    if: vars.MONSTERASP_DEPLOY == 'true'
     runs-on: windows-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Deploy exactly the commit that CI tested.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-dotnet@v4
         with:
