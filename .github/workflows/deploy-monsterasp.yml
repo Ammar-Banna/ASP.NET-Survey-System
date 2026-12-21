@@ -102,13 +102,24 @@ jobs:
         env:
           URL: ${{ vars.PUBLIC_BASE_URL }}
         run: |
-          $url = "$($env:URL.TrimEnd('/'))/health/ready"
+          $base = $env:URL.TrimEnd('/')
+          $url = "$base/health/ready"
           for ($i = 1; $i -le 20; $i++) {
+            $code = $null; $reason = ''
             try {
               $code = (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 60).StatusCode
-            } catch { $code = $_.Exception.Response.StatusCode.value__ }
-            Write-Output "attempt $($i): $code"
+            } catch {
+              $code = $_.Exception.Response.StatusCode.value__
+              $reason = $_.Exception.Message
+            }
+            Write-Output "attempt $($i): $code $reason"
             if ($code -eq 200) { exit 0 }
             Start-Sleep -Seconds 15
           }
+          # No answer over HTTPS: check plain HTTP, to tell "HTTPS not active" from "site down".
+          $http = $base -replace '^https://', 'http://'
+          try {
+            $r = Invoke-WebRequest "$http/health/live" -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0 -SkipHttpErrorCheck
+            Write-Output "plain HTTP /health/live answered $($r.StatusCode)"
+          } catch { Write-Output "plain HTTP /health/live failed: $($_.Exception.Message)" }
           Write-Output "::error::$url did not return 200"; exit 1
