@@ -14,8 +14,13 @@ public class NewModel(SurveyStore store, Templates templates, IOptions<PlatformO
     public string Culture => Loc.CurrentCulture;
     public int Max => platform.Value.MaxSurveysPerAccount;
     public bool Full { get; private set; }
+    public bool StorageFull { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken ct) => Full = (await store.ListAsync(MemberSignIn.Id(User), ct)).Count >= Max;
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        Full = (await store.ListAsync(MemberSignIn.Id(User), ct)).Count >= Max;
+        StorageFull = await store.StorageFullAsync(ct);
+    }
 
     public async Task<IActionResult> OnPostAsync(string? template, CancellationToken ct)
     {
@@ -24,7 +29,7 @@ public class NewModel(SurveyStore store, Templates templates, IOptions<PlatformO
         var id = await store.CreateAsync(MemberSignIn.Id(User), def, ct);
         if (id is null)
         {
-            TempData["FlashError"] = "Me.QuotaFull.Title";
+            TempData["FlashError"] = await store.StorageFullAsync(ct) ? "Storage.Full.Title" : "Me.QuotaFull.Title";
             return RedirectToPage();
         }
         return Redirect($"/Me/Surveys/{id}/Edit?new=1");

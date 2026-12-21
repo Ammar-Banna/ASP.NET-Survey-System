@@ -7,7 +7,11 @@
     <p class="lead">@L["New.Lead"]</p>
 </div>
 <partial name="_Flash" />
-@if (Model.Full)
+@if (Model.StorageFull)
+{
+    <div class="notice notice-warning" role="alert"><partial name="_Icon" model="@("lock")" /><p>@L["Storage.Full.Body"]</p></div>
+}
+else if (Model.Full)
 {
     <div class="notice notice-warning" role="alert"><partial name="_Icon" model="@("lock")" /><p>@L["Me.QuotaFull.Body", Model.Max]</p></div>
 }
@@ -17,7 +21,7 @@
         <span class="template-icon" aria-hidden="true"><partial name="_Icon" model="@("plus")" /></span>
         <h2>@L["New.Blank"]</h2>
         <p class="muted small">@L["New.BlankHint"]</p>
-        <button type="submit" class="btn btn-primary btn-sm" disabled="@Model.Full">@L["New.Start"]</button>
+        <button type="submit" class="btn btn-primary btn-sm" disabled="@(Model.Full || Model.StorageFull)">@L["New.Start"]</button>
     </form>
     @foreach (var t in Model.All)
     {
@@ -27,7 +31,7 @@
             <h2>@t.Name.Get(c, "en")</h2>
             <p class="muted small">@t.Summary.Get(c, "en")</p>
             <p class="small template-meta">@L["New.Questions", t.QuestionCount] · <span lang="ar">ع</span>/<span lang="en">EN</span></p>
-            <button type="submit" class="btn btn-secondary btn-sm" disabled="@Model.Full">@L["New.Use"]</button>
+            <button type="submit" class="btn btn-secondary btn-sm" disabled="@(Model.Full || Model.StorageFull)">@L["New.Use"]</button>
         </form>
     }
 </div>

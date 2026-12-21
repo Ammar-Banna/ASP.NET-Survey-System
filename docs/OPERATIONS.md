@@ -97,6 +97,12 @@ Rules live in `deploy/alerts/survey-system.rules.yml` (checked with `promtool`).
 ### Database outage
 `SubmitFailures` (metric `survey_submissions_total{result="unavailable"}`) and `/health/ready` = 503. Users see "We couldn't save your answers just now; nothing is lost" with their form still filled in (HTTP 503 + `Retry-After`). Restore the database or fail over; the app reconnects by itself, with no restart needed (tested).
 
+### Database nearly full
+Admin → **Platform** shows a warning at `Platform:StorageWarnPercent` (85 %) of `Platform:StorageLimitMb`, and at `StorageFullPercent` (95 %) the app stops accepting new surveys and new answers; everything else keeps working. Metric `database_used_bytes`. Free space by deleting old surveys or lowering `Survey:RetentionDays`, or move to a larger database and raise the limit (variable `DB_LIMIT_MB` on MonsterASP).
+
+### Sign-in or sign-up flood
+Password hashing runs behind a global bulkhead (`RateLimiting:HashingConcurrency`, default one per core; queue `HashingQueue`, default 100). Beyond it callers get 429 with `Retry-After: 2` and people answering surveys are unaffected. Many 429s on `/Account/*` with `http_rate_limited_total` rising mean a flood: per-IP limits already apply; for a distributed one turn on CAPTCHA (D-13).
+
 ### E-mail dead letters
 `OutboxDeadLetters` / `OutboxBacklog`. Admin → **E-mail delivery** shows each failed message with a scrubbed error. Fix the cause (credentials, provider status, sending domain), then **Retry**. The circuit breaker pauses sending for 60 s after repeated failures, so a provider outage does not hammer it.
 

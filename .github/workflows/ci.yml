@@ -83,6 +83,10 @@ jobs:
           mkdir -p tests/load/results && chmod 777 tests/load/results
           docker run --rm --network host -v "$PWD/tests/load:/scripts" -w /scripts \
             -e SCENARIO=submit -e RATE=20 -e DURATION=30s grafana/k6 run --quiet critical-paths.js
+      - name: Platform load smoke (k6, answers + owners + sign-ups for 30 s)
+        run: |
+          docker run --rm --network host -v "$PWD/tests/load:/scripts" -w /scripts \
+            -e SCENARIO=mixed -e RATE=20 -e VUS=3 -e THINK=1 -e SIGNUP_RATE=1 -e DURATION=30s grafana/k6 run --quiet platform.js
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200

@@ -67,7 +67,7 @@ public class EditModel(SurveyStore store, Loc loc, IOptions<PlatformOptions> pla
         var copy = await Store.DuplicateAsync(OwnerId, id, loc["Builder.CopySuffix"], ct);
         if (copy is null)
         {
-            TempData["FlashError"] = "Me.QuotaFull.Title";
+            TempData["FlashError"] = await Store.StorageFullAsync(ct) ? "Storage.Full.Title" : "Me.QuotaFull.Title";
             return Redirect($"/Me/Surveys/{id}/Edit");
         }
         TempData["Flash"] = "Flash.Duplicated";

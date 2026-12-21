@@ -1,0 +1,14 @@
+# Compose override that shapes one app instance like the MonsterASP free plan (256 MB, workstation GC)
+# and publishes it directly on :8081, so load tests measure a single small instance.
+#   docker compose -f docker-compose.yml -f tests/load/monsterasp-like.yml up -d --build sql app1 mailpit
+services:
+  app1:
+    ports: [ "8081:8080" ]
+    environment:
+      DOTNET_gcServer: "0"
+      DOTNET_gcConcurrent: "0"
+      Platform__MaxResponsesPerSurvey: "1000000"   # the 5,000 cap would end a long run early
+      Email__DailyCap: "1000000"                   # sign-up runs would exhaust the daily cap and block the setup owner
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }

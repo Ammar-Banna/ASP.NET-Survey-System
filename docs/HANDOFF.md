@@ -12,6 +12,7 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 |---|---|
 | After HTTPS goes live | Check there is no redirect loop. If the host terminates TLS in front of IIS, add its proxy range to `Security:KnownNetworks`. Check that rate limits see the visitor's address, not the proxy's. |
 | Planned decisions | Every row with status **planned** in `docs/DECISIONS.md`. |
+| Light production load test | After HTTPS: `platform.js` `respond` at 5 VUs for 2 minutes off-peak, rate limits as deployed (D-23). |
 | Owner actions | Create the UptimeRobot monitor; add the Turnstile and backup secrets when those phases land (each phase's doc says which). |
 
 ## Gotchas

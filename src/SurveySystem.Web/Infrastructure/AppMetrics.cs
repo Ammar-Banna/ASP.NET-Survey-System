@@ -18,6 +18,7 @@ public sealed class AppMetrics
 
     public long OutboxPending { get; set; }
     public long OutboxDead { get; set; }
+    public long DatabaseUsedBytes { get; set; }
 
     public AppMetrics(IMeterFactory meterFactory)
     {
@@ -31,6 +32,7 @@ public sealed class AppMetrics
         _accounts = meter.CreateCounter<long>("account.events", description: "Member account events (register, verify, reset, ...)");
         _forms = meter.CreateCounter<long>("forms.events", description: "User-built survey events (created, published, response results)");
         meter.CreateObservableGauge("outbox.pending", () => OutboxPending, description: "Messages waiting to be delivered");
+        meter.CreateObservableGauge("database.used.bytes", () => DatabaseUsedBytes, unit: "By", description: "Pages in use in the database data files");
         meter.CreateObservableGauge("outbox.dead", () => OutboxDead, description: "Messages that exhausted retries (dead letters)");
     }
 
