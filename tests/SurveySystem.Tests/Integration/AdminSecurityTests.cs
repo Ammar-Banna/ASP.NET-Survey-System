@@ -44,6 +44,8 @@ public class AdminSecurityTests(SqlServerFixture sql) : IntegrationBase(sql)
         // Container and load-balancer health checks call http://localhost directly.
         var res = await PlainHttp().GetAsync("/health/live");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        // The answer names the running release so a deploy can be confirmed from outside.
+        Assert.Contains("\"version\":", await res.Content.ReadAsStringAsync());
     }
 
     [Fact]

@@ -48,7 +48,8 @@ public sealed class EmailOptions
     public string FromName { get; set; } = "Survey System";
     public string SenderPostalAddress { get; set; } = "";
     public string FileDirectory { get; set; } = "mail-drop";
-    public int DailyCap { get; set; } = 500;
+    /// <summary>Kept at the provider's free daily quota (Brevo: 300/day) so messages wait instead of bouncing.</summary>
+    public int DailyCap { get; set; } = 300;
     public SmtpOptions Smtp { get; set; } = new();
     public BrevoOptions Brevo { get; set; } = new();
 }

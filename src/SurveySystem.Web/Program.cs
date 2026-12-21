@@ -26,6 +26,7 @@ using SurveySystem.Web.Localization;
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var isCli = args.Length > 0 && args[0] is "migrate" or "admin";
+StartupChecks.ThrowIfInvalid(config, builder.Environment);
 
 // ---------- Logging: structured JSON with trace correlation (no PII; see Pii helper) ----------
 builder.Logging.ClearProviders();
@@ -242,7 +243,7 @@ builder.Services.AddHealthChecks().AddAsyncCheck("sql", async ct =>
 
 var otlp = !string.IsNullOrEmpty(config["OTEL_EXPORTER_OTLP_ENDPOINT"]);
 builder.Services.AddOpenTelemetry()
-    .ConfigureResource(r => r.AddService("survey-system", serviceInstanceId: Environment.MachineName))
+    .ConfigureResource(r => r.AddService("survey-system", serviceVersion: AppVersion.Value, serviceInstanceId: Environment.MachineName))
     .WithTracing(t =>
     {
         t.AddAspNetCoreInstrumentation(o => o.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/health") && !ctx.Request.Path.StartsWithSegments("/metrics"));
@@ -277,6 +278,8 @@ if (config.GetValue("Database:MigrateOnStartup", true))
 await SharedKeyRing.EnsureAsync(app.Services, connectionString);
 await Cli.BootstrapAdminAsync(app);
 
+app.Logger.LogInformation("Survey System {AppVersion} starting in {Environment}", AppVersion.Value, app.Environment.EnvironmentName);
+
 // ---------- Pipeline ----------
 app.UseForwardedHeaders();
 // With Security:CookieSecure=Always the antiforgery and auth cookies refuse plain http (a 500 on every
@@ -301,7 +304,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false,
+    // The release that is answering, so a deploy can be confirmed from outside.
+    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new { status = report.Status.ToString(), version = AppVersion.Value }),
+});
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 app.MapPrometheusScrapingEndpoint("/metrics");
 app.MapStaticAssets();

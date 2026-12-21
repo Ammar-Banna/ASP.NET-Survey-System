@@ -21,7 +21,7 @@
 | `Security__KnownProxies__0` / `Security__KnownNetworks__0` | Address/CIDR of your load balancer, so client IPs are trusted only from it |
 | `Security__MetricsToken` | Long random string; Prometheus sends it as a bearer token |
 | `Email__Provider` | `Smtp` (plus `Email__Smtp__Host/Port/UserName/Password`), `Email__FromAddress`, `Email__SenderPostalAddress` |
-| `Email__DailyCap` | Hard cap on e-mails per UTC day (default 500) |
+| `Email__DailyCap` | Hard cap on e-mails per UTC day (default 300, the Brevo free quota) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional: send traces/metrics to a collector |
 
 ### Least-privilege SQL login
@@ -120,7 +120,7 @@ Both rotate the security stamp, which signs out existing sessions.
 | Risk | Hard limit in place | Worst case |
 |---|---|---|
 | Bot flood on the form | 10 submits/hour/IP, 300 requests/min/IP, 64 KB bodies; put a WAF/bot rule at the edge in production | Database growth is bounded by real IP count; each row is < 1 KB |
-| E-mail bill | `Email:DailyCap` (default 500/day). Held messages wait; nothing loops | 500 × 31 = 15,500 e-mails/month (≈ $1.55 on Amazon SES) |
+| E-mail bill | `Email:DailyCap` (default 300/day). Held messages wait; nothing loops | 300 × 31 = 9,300 e-mails/month (free on Brevo) |
 | Runaway retries | Outbox: max 5 attempts with exponential backoff, then dead-letter; breaker stops calls for 60 s | 5 sends per message at most, then a human decides |
 | Background loops | Workers poll on a fixed interval with a batch limit (20) and a lease; no self-triggering jobs, no recursion | Constant, small |
 | Compute | Fixed instance count (or autoscale with a **max** replica limit set in the platform) | Known monthly price |

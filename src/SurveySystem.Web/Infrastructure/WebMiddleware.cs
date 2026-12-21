@@ -35,6 +35,8 @@ public static class WebMiddleware
     {
         var sw = Stopwatch.StartNew();
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Request");
+        // Every log line written while handling the request carries the release, so errors map to a deploy.
+        using var scope = logger.BeginScope(new Dictionary<string, object> { ["AppVersion"] = AppVersion.Value });
         try
         {
             await next();
