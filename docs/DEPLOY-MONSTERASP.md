@@ -44,6 +44,8 @@ Go to **Settings → Secrets and variables → Actions**.
 | Variable | `EMAIL_FROM` / `EMAIL_FROM_NAME` | the verified Brevo sender address, and a display name |
 | Secret | `BOOTSTRAP_ADMIN_USER` / `BOOTSTRAP_ADMIN_PASSWORD` | first platform admin, created only if none exists |
 | Secret | `METRICS_TOKEN` | optional, protects `/metrics` |
+| Variable + Secret | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` | optional CAPTCHA on sign-up. Create a free widget in the Cloudflare dashboard (Turnstile → Add widget, hostname = the site's address). Without both, sign-up has no CAPTCHA. |
+| Variable | `DB_LIMIT_MB` | optional, default 1024: the database size the storage guard protects |
 | Variable | **`MONSTERASP_DEPLOY`** | safety switch: while it is not `true`, a manual run deploys nothing. The owner decides when to set it. |
 
 ## 4. Releasing

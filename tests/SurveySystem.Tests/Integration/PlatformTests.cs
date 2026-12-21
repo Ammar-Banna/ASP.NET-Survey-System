@@ -37,7 +37,7 @@ public partial class PlatformTests(SqlServerFixture sql) : IntegrationBase(sql)
     private async Task<HttpResponseMessage> RegisterAsync(HttpClient client, string email, string password = Password)
     {
         var (_, af) = await Html.GetFormAsync(client, "/Account/Register");
-        return await client.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "Test Member"), ("Email", email), ("Password", password)));
+        return await client.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "Test Member"), ("Email", email), ("Password", password), ("AcceptTerms", "true")));
     }
 
     private async Task<HttpResponseMessage> VerifyAsync(HttpClient client, string token)

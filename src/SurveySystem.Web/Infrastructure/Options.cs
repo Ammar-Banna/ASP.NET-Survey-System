@@ -89,6 +89,9 @@ public sealed class OutboxOptions
 public sealed class PlatformOptions
 {
     public bool RegistrationOpen { get; set; } = true;
+    /// <summary>Recorded with each new account; change it when the terms change materially.</summary>
+    public string TermsVersion { get; set; } = "2026-12";
+    public int MinimumAge { get; set; } = 13;
     public int MaxSurveysPerAccount { get; set; } = 4;
     public int MaxQuestions { get; set; } = 60;
     public int MaxOptions { get; set; } = 30;

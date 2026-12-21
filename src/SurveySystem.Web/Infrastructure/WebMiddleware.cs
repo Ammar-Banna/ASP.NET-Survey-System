@@ -19,8 +19,10 @@ public static class WebMiddleware
             h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()";
             h["Cross-Origin-Opener-Policy"] = "same-origin";
             h["Cross-Origin-Resource-Policy"] = "same-origin";
+            // Only the sign-up page with CAPTCHA turned on may load Cloudflare's widget script and frame.
+            var widget = TurnstileVerifier.IsAllowed(context) ? " " + TurnstileVerifier.Origin : "";
             h["Content-Security-Policy"] =
-                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+                $"default-src 'self'; script-src 'self'{widget}; frame-src 'self'{widget}; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
                 "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
             var ct = context.Response.ContentType;
             if (ct is not null && ct.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) && !h.ContainsKey("Cache-Control"))

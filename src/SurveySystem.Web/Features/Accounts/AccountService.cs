@@ -69,9 +69,11 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
         c.QuerySingleOrDefaultAsync<Account>("SELECT " + Columns + " FROM dbo.Accounts WHERE EmailNormalized = @key", new { key }, tx);
 
     /// <summary>Returns a field → error-key map, or null when the request was accepted (whether or not the address was new).</summary>
-    public async Task<Dictionary<string, string>?> RegisterAsync(string? email, string? displayName, string? password, string culture, CancellationToken ct = default)
+    /// <param name="termsVersion">The terms the person accepted (with the minimum-age confirmation); null is refused.</param>
+    public async Task<Dictionary<string, string>?> RegisterAsync(string? email, string? displayName, string? password, string culture, string? termsVersion, CancellationToken ct = default)
     {
         var errors = new Dictionary<string, string>();
+        if (string.IsNullOrEmpty(termsVersion)) errors["Terms"] = "Error.Terms";
         var cleanEmail = InputRules.NormalizeEmail(email);
         if (cleanEmail is null) errors["Email"] = string.IsNullOrWhiteSpace(email) ? "Error.Email.Required" : "Error.Email.Invalid";
         if (ValidateDisplayName(displayName) is { } nameError) errors["DisplayName"] = nameError;
@@ -89,9 +91,9 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
             try
             {
                 id = await c.ExecuteScalarAsync<int>("""
-                    INSERT INTO dbo.Accounts (Email, EmailNormalized, DisplayName, PasswordHash, Culture)
-                    OUTPUT INSERTED.AccountID VALUES (@cleanEmail, @key, @name, @hash, @culture)
-                    """, new { cleanEmail, key, name, hash = Hasher.HashPassword(null!, password!), culture }, tx);
+                    INSERT INTO dbo.Accounts (Email, EmailNormalized, DisplayName, PasswordHash, Culture, TermsVersion, TermsAcceptedAt)
+                    OUTPUT INSERTED.AccountID VALUES (@cleanEmail, @key, @name, @hash, @culture, @termsVersion, SYSUTCDATETIME())
+                    """, new { cleanEmail, key, name, hash = Hasher.HashPassword(null!, password!), culture, termsVersion }, tx);
             }
             catch (SqlException ex) when (Db.IsUniqueViolation(ex, out _))
             {

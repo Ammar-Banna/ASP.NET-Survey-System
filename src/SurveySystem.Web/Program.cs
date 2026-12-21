@@ -76,6 +76,9 @@ builder.Services.AddSingleton<IEmailSender>(sp => config["Email:Provider"] switc
     _ => ActivatorUtilities.CreateInstance<LogEmailSender>(sp),
 });
 builder.Services.AddHttpClient("brevo", c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.Configure<CaptchaOptions>(config.GetSection("Captcha"));
+builder.Services.AddHttpClient("turnstile", c => c.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddSingleton<TurnstileVerifier>();
 builder.Services.AddSingleton<OutboxWorker>();
 builder.Services.AddSingleton<RetentionWorker>();
 if (!isCli)

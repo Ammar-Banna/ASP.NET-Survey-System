@@ -11,6 +11,8 @@
 | Consent version + time, UI language | Proof of consent; reply in the right language | `SurveyResponses` | 24 months |
 | Outgoing e-mail copy | Delivery and retries | `OutboxMessages` | 14 days after sending |
 | Admin actions (edit, delete, export) | Accountability | `AuditEvents` (masked e-mails) | 12 months |
+| Member account: e-mail, display name, password hash, language, terms version + time | Signing in; proof of which terms were accepted | `Accounts` | Until the member deletes the account; unverified accounts after 7 days |
+| Questions and answers of member-built surveys | The member's survey (the member is the controller, we are the processor) | `Forms`, `FormResponses` | Deleted with the survey or the account; answers after 24 months |
 | IP address | Rate limiting only | Memory, minutes; **never stored** | — |
 
 Logs never contain e-mails or names (masked/scrubbed, tested). There are no analytics, trackers, ads, session replay, third-party scripts or third-party fonts.
@@ -36,7 +38,8 @@ Logs never contain e-mails or names (masked/scrubbed, tested). There are no anal
 | **Retention / storage limitation** | ✅ Enforced by code | Automatic deletion after 24 months; outbox copies after 14 days; audit after 12 months; tested (`Expired_responses_and_old_outbox_rows_are_purged`) | Confirm 24 months fits the survey's purpose; shorter is better |
 | **Security of processing** | ✅ | See `SECURITY.md`: encryption in transit, hashed admin passwords, 2FA, audit log, least privilege, backups | Encrypt Data Protection keys at rest; use a least-privilege DB login (both listed as residual risks) |
 | **Cross-border transfer** (PDPL Art. 29, GDPR Ch. V) | ⚠️ Depends on hosting | Region is a deployment setting | **Choose the hosting region deliberately.** For Saudi users, hosting in-Kingdom (or a provider with an approved transfer mechanism) avoids PDPL transfer restrictions; for EU users, an EU region or SCCs |
-| **Processors** (hosting, e-mail provider, CDN) | ⚠️ Business | — | Sign DPAs with each; list them in the notice |
+| **Processors** (hosting, e-mail provider, CDN) | ⚠️ Business | Listed on `/Privacy`: MonsterASP.NET (hosting and database), Brevo (e-mail), Cloudflare Turnstile (sign-up page only, when its keys are set) | Accept each provider's DPA in its dashboard |
+| **Open sign-up: age, terms, creator responsibility** | ✅ | Members must tick "I am 13 or older and accept the terms"; the accepted `Platform:TermsVersion` and time are stored (tests in `PlatformTermsTests`). `/Terms` makes creators responsible for their respondents' data and bans collecting passwords, payment or ID numbers, and sensitive or children's data without a lawful basis. `/Privacy` has sections for creators and for respondents | The terms are a template: have them reviewed. When they change materially, bump `Platform:TermsVersion` (a re-acceptance prompt is not built yet) |
 | **Breach response** | ⚠️ Business | Audit log + structured logs with trace ids support investigation | Write a 72-hour breach procedure (PDPL and GDPR both require timely notification to the regulator; SDAIA in Saudi Arabia) |
 | **Accessibility law** | ✅ | WCAG 2.2 AA checked automatically (axe) on every page in both languages and on mobile; keyboard and screen-reader friendly | Some jurisdictions require an accessibility statement; easy to add |
 

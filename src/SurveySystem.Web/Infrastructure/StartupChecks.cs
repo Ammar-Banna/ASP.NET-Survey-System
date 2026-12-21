@@ -30,6 +30,9 @@ public static class StartupChecks
                 break;
         }
 
+        if (string.IsNullOrWhiteSpace(config["Captcha:SiteKey"]) != string.IsNullOrWhiteSpace(config["Captcha:SecretKey"]))
+            problems.Add("Captcha needs both Captcha:SiteKey and Captcha:SecretKey (or neither).");
+
         if (config["Security:CookieSecure"] == "SameAsRequest")
             problems.Add("Security:CookieSecure=SameAsRequest is for local http only.");
         return problems;
