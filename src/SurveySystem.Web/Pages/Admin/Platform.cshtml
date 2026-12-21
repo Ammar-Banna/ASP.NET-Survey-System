@@ -10,6 +10,15 @@
 <header class="page-head">
     <div><h1>@L["Platform.Title"]</h1><p class="muted">@L["Platform.Lead"]</p></div>
 </header>
+@if (Model.Storage.Level != SurveySystem.Web.Infrastructure.StorageLevel.Ok)
+{
+    var st = Model.Storage;
+    var full = st.Level == SurveySystem.Web.Infrastructure.StorageLevel.Full;
+    <div class="notice @(full ? "notice-danger" : "notice-warning")" role="alert">
+        <partial name="_Icon" model="@("alert")" />
+        <p>@(full ? L["Admin.Storage.Full", st.Percent, st.UsedBytes / 1048576, st.LimitBytes / 1048576] : L["Admin.Storage.Warn", st.Percent, st.UsedBytes / 1048576, st.LimitBytes / 1048576, Model.StorageFullPercent])</p>
+    </div>
+}
 <section class="stat-grid" aria-label="@L["Platform.Title"]" tabindex="0">
     <article class="stat card"><h2 class="stat-label">@L["Platform.Accounts"]</h2><p class="stat-value tabular">@Formatting.Compact(s.Accounts)</p><p class="stat-sub muted">@L["Platform.Verified", s.VerifiedAccounts]</p></article>
     <article class="stat card"><h2 class="stat-label">@L["Platform.Surveys"]</h2><p class="stat-value tabular">@Formatting.Compact(s.Surveys)</p><p class="stat-sub muted">@L["Platform.OpenSurveys", s.OpenSurveys]</p></article>

@@ -19,7 +19,7 @@ public sealed record RespondResult(RespondOutcome Outcome, long? ResponseId = nu
 /// under the owner's and the platform's caps) admits the response, then the response row, then all answer rows via
 /// OPENJSON. If the guard admits nobody, nothing is written: caps hold under any concurrency.
 /// </summary>
-public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, AppMetrics metrics, ILogger<ResponseService> logger)
+public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, StorageGuard storage, AppMetrics metrics, ILogger<ResponseService> logger)
 {
     public const string BrowserCookie = "rid";
 
@@ -27,6 +27,7 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, A
     {
         var limits = platform.Value;
         if (!survey.AcceptsResponses(limits.MaxResponsesPerSurvey)) return new RespondResult(RespondOutcome.Closed);
+        if (await storage.IsFullAsync(ct)) { metrics.Forms("respond-storage-full"); return new RespondResult(RespondOutcome.Closed); }
         if (!Guid.TryParse(form["token"], out var token)) return new RespondResult(RespondOutcome.Invalid, Errors: new() { ["form"] = "Error.Form.Expired" });
 
         var parsed = FormLogic.Parse(def, form, limits);

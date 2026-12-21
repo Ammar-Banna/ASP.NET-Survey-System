@@ -70,10 +70,13 @@ jobs:
           ADMIN_USER: ${{ secrets.BOOTSTRAP_ADMIN_USER }}
           ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
           METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+          DB_LIMIT_MB: ${{ vars.DB_LIMIT_MB }}
         run: |
           $settings = [ordered]@{
             ConnectionStrings = @{ Survey = $env:SQL }
             Survey = @{ PublicBaseUrl = $env:URL.TrimEnd('/') }
+            # The free plan's database limit: the storage guard refuses new surveys and answers near it.
+            Platform = @{ StorageLimitMb = [int]($env:DB_LIMIT_MB ? $env:DB_LIMIT_MB : 1024) }
           }
           if ($env:BREVO_KEY) {
             $settings.Email = [ordered]@{ Provider = 'Brevo'; Brevo = @{ ApiKey = $env:BREVO_KEY } }

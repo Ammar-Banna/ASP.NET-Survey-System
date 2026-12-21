@@ -44,3 +44,17 @@ public class StartupChecksTests
     [Fact]
     public void Version_is_known() => Assert.False(string.IsNullOrWhiteSpace(AppVersion.Value));
 }
+
+public class StorageLevelTests
+{
+    [Theory]
+    [InlineData(0, 1000, StorageLevel.Ok)]
+    [InlineData(849, 1000, StorageLevel.Ok)]
+    [InlineData(850, 1000, StorageLevel.Warn)]
+    [InlineData(949, 1000, StorageLevel.Warn)]
+    [InlineData(950, 1000, StorageLevel.Full)]
+    [InlineData(2000, 1000, StorageLevel.Full)]
+    [InlineData(5000, 0, StorageLevel.Ok)] // no limit configured
+    public void Levels_follow_the_thresholds(long used, long limit, StorageLevel expected) =>
+        Assert.Equal(expected, StorageGuard.LevelFor(used, limit, 85, 95));
+}

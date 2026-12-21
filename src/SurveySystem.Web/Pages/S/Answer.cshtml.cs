@@ -15,7 +15,7 @@ namespace SurveySystem.Web.Pages.S;
 public enum AnswerState { Open, Closed, Unavailable, AlreadyAnswered }
 
 [RequestSizeLimit(FormsEndpoints.MaxBuilderBody)]
-public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<PlatformOptions> platform, IDataProtectionProvider dp, ILogger<AnswerModel> logger) : PageModel
+public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<PlatformOptions> platform, StorageGuard storage, IDataProtectionProvider dp, ILogger<AnswerModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string Id { get; set; } = "";
     public AnswerState State { get; private set; }
@@ -39,7 +39,7 @@ public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<
         Owner = Kinds.IsMember(User) && MemberSignIn.Id(User) == survey.OwnerID;
         Minutes = FormLogic.EstimatedMinutes(def);
         if (survey.Status == SurveyStatus.Suspended) State = AnswerState.Unavailable;
-        else if (!survey.AcceptsResponses(platform.Value.MaxResponsesPerSurvey)) State = AnswerState.Closed;
+        else if (!survey.AcceptsResponses(platform.Value.MaxResponsesPerSurvey) || await storage.IsFullAsync(ct)) State = AnswerState.Closed;
         return (survey, def);
     }
 

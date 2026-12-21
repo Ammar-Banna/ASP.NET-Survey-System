@@ -30,6 +30,8 @@ public sealed class AppFactory(string connectionString, IDictionary<string, stri
             ["Bootstrap:AdminUserName"] = AdminUser,
             ["Bootstrap:AdminPassword"] = AdminPassword,
             ["Logging:LogLevel:Default"] = "Warning",
+            // Results are read right after answering in many tests; the cache has its own test.
+            ["Caching:ResultsTtlSeconds"] = "0",
         };
         if (overrides is not null) foreach (var kv in overrides) settings[kv.Key] = kv.Value;
         foreach (var kv in settings) builder.UseSetting(kv.Key, kv.Value);

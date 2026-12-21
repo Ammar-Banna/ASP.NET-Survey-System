@@ -78,6 +78,20 @@ public class OutboxTests(SqlServerFixture sql) : IntegrationBase(sql)
     }
 
     [Fact]
+    public async Task Account_mail_jumps_the_queue_of_survey_confirmations()
+    {
+        // A burst of answers must not hold back a new member's verification link until tomorrow's quota.
+        for (var i = 0; i < 4; i++) await SubmitAsync(App.Browser(), email: $"queued{i}@example.com");
+        var visitor = App.Browser();
+        var (_, af) = await Html.GetFormAsync(visitor, "/Account/Register");
+        await visitor.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "New Member"),
+            ("Email", "member@example.com"), ("Password", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true")));
+
+        await RunWorker();   // cap 3/day in this class: only three of five go out today
+        Assert.Contains(_sender.Sent, m => m.To == "member@example.com");
+    }
+
+    [Fact]
     public async Task Two_workers_never_send_the_same_message_twice()
     {
         for (var i = 0; i < 20; i++) await SubmitAsync(App.Browser(), email: $"w{i}@example.com");

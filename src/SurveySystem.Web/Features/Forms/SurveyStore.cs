@@ -33,7 +33,7 @@ public sealed record SaveResult(SaveOutcome Outcome, string? Revision = null, Li
 /// Owner-side survey storage. Every query is scoped by OwnerID, so a survey that belongs to someone else is
 /// indistinguishable from one that does not exist (404, never 403). Published versions are immutable and cached.
 /// </summary>
-public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOptions> platform, AppMetrics metrics)
+public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOptions> platform, StorageGuard storage, AppMetrics metrics)
 {
     private const string Columns = "SurveyID, PublicId, OwnerID, Title, Status, DraftJson, PublishedVersion, ResponseCount, MaxResponses, CloseAt, " +
                                    "PublicResults, CreatedAt, UpdatedAt, LastResponseAt, RowVer";
@@ -74,8 +74,13 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
 
     /// <summary>Creates a draft. The per-account quota is enforced inside the transaction under a lock on the owner's row,
     /// so parallel requests cannot exceed it. Returns null when the quota is used up.</summary>
+    /// <summary>True while the database is nearly full: creating and duplicating surveys is refused (see <see cref="StorageGuard"/>).</summary>
+    public async ValueTask<bool> StorageFullAsync(CancellationToken ct = default) => await storage.IsFullAsync(ct);
+
+    /// <summary>New survey id, or null when the owner's quota is used up or storage is full.</summary>
     public async Task<int?> CreateAsync(int ownerId, FormDefinition definition, CancellationToken ct = default)
     {
+        if (await storage.IsFullAsync(ct)) return null;
         var json = definition.ToJson();
         var title = TitleOf(definition);
         for (var attempt = 0; ; attempt++)

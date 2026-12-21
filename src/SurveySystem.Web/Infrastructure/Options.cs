@@ -15,6 +15,8 @@ public sealed class CachingOptions
     public int LookupTtlSeconds { get; set; } = 600;
     /// <summary>Dashboard aggregates are recomputed at most this often per instance and culture.</summary>
     public int StatsTtlSeconds { get; set; } = 30;
+    /// <summary>Survey results and live walls are recomputed at most this often per survey, culture and filter.</summary>
+    public int ResultsTtlSeconds { get; set; } = 5;
 }
 
 public sealed class RateLimitingOptions
@@ -27,6 +29,10 @@ public sealed class RateLimitingOptions
     public int AccountPerHour { get; set; } = 10;
     /// <summary>Answers to user-built surveys per client IP (classrooms share one IP, so higher than SubmitPerHour).</summary>
     public int RespondPerHour { get; set; } = 60;
+    /// <summary>Sign-ins, sign-ups and password changes hashing at the same time, across all clients.</summary>
+    public int HashingConcurrency { get; set; } = Math.Max(1, Environment.ProcessorCount);
+    /// <summary>Further ones wait in line; beyond this they get 429 with Retry-After.</summary>
+    public int HashingQueue { get; set; } = 100;
 }
 
 public sealed class SecurityOptions
@@ -91,4 +97,10 @@ public sealed class PlatformOptions
     public int MaxDefinitionBytes { get; set; } = 128 * 1024;
     public int MaxResponsesPerSurvey { get; set; } = 5000;
     public int UnverifiedAccountDays { get; set; } = 7;
+    /// <summary>The host's database size limit in MB (MonsterASP free: 1024). 0 turns the storage guard off.</summary>
+    public int StorageLimitMb { get; set; }
+    public int StorageWarnPercent { get; set; } = 85;
+    /// <summary>At this level new surveys and new answers are refused; everything else keeps working.</summary>
+    public int StorageFullPercent { get; set; } = 95;
+    public int StorageCheckSeconds { get; set; } = 300;
 }

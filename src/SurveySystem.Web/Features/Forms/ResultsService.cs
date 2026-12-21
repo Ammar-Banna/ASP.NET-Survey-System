@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Dapper;
@@ -53,8 +56,11 @@ public sealed record ResponseView(long ResponseID, int Version, DateTime Submitt
 /// An optional filter keeps only responses that picked one option of one question; every chart then reflects that slice.
 /// Questions removed in later versions are still reported ("retired"), so publishing never hides old answers.
 /// </summary>
-public sealed class ResultsService(Db db, SurveyStore store)
+public sealed class ResultsService(Db db, SurveyStore store, IMemoryCache cache, IOptions<CachingOptions> caching)
 {
+    // One computation per key at a time; everyone else asking meanwhile awaits the same task.
+    private static readonly ConcurrentDictionary<string, Lazy<Task<SurveyResults>>> InFlight = new(StringComparer.Ordinal);
+
     private const string Slice = """
         WITH slice AS (
           SELECT r.ResponseID FROM dbo.FormResponses r
@@ -79,7 +85,35 @@ public sealed class ResultsService(Db db, SurveyStore store)
         return (latest, list);
     }
 
+    /// <summary>
+    /// Results, cached for Caching:ResultsTtlSeconds per survey version, culture and filter. A public live wall shown
+    /// on many screens, or an owner refreshing during a viral spike, then costs one aggregation per few seconds instead
+    /// of one per request. Callers must treat the returned object as read-only: it is shared.
+    /// </summary>
     public async Task<SurveyResults> GetAsync(SurveyRecord survey, string culture, string? filterQuestion, string? filterOption, CancellationToken ct)
+    {
+        var o = caching.Value;
+        if (!o.Enabled || o.ResultsTtlSeconds <= 0) return await ComputeAsync(survey, culture, filterQuestion, filterOption, ct);
+        var key = $"results:{survey.SurveyID}:{survey.PublishedVersion}:{culture}:{filterQuestion}:{filterOption}";
+        if (cache.TryGetValue(key, out SurveyResults? hit) && hit is not null) return hit;
+        var lazy = InFlight.GetOrAdd(key, k => new Lazy<Task<SurveyResults>>(async () =>
+        {
+            try
+            {
+                // Not tied to the first caller's request: others may be waiting on it.
+                var fresh = await ComputeAsync(survey, culture, filterQuestion, filterOption, CancellationToken.None);
+                cache.Set(k, fresh, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(o.ResultsTtlSeconds), Size = 1 });
+                return fresh;
+            }
+            finally
+            {
+                InFlight.TryRemove(k, out _);
+            }
+        }));
+        return await lazy.Value.WaitAsync(ct);
+    }
+
+    private async Task<SurveyResults> ComputeAsync(SurveyRecord survey, string culture, string? filterQuestion, string? filterOption, CancellationToken ct)
     {
         var results = new SurveyResults();
         var (latest, questions) = await QuestionsAsync(survey, ct);

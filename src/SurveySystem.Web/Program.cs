@@ -65,6 +65,8 @@ builder.Services.AddScoped<ResponseService>();
 builder.Services.AddScoped<ResultsService>();
 builder.Services.AddScoped<PlatformAdmin>();
 builder.Services.AddSingleton<Templates>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<StorageGuard>();
 builder.Services.AddSingleton<IEmailSender>(sp => config["Email:Provider"] switch
 {
     "Smtp" => ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp),
@@ -197,10 +199,18 @@ builder.Services.AddRateLimiter(o =>
     {
         if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
             ctx.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        else ctx.HttpContext.Response.Headers.RetryAfter = "2"; // concurrency bulkhead full: try again shortly
         ctx.HttpContext.RequestServices.GetRequiredService<AppMetrics>().RateLimited(SensitivePolicy(ctx.HttpContext.Request) ?? "general");
         return ValueTask.CompletedTask;
     };
-    if (!rateLimits.Enabled) return;
+    // Bulkhead: password hashing (PBKDF2, ~75 ms of CPU each) may use at most one core's worth of workers at a time.
+    // A sign-up or login flood then queues behind itself instead of starving people answering surveys.
+    // Global rather than per IP, and on even when per-IP limits are off.
+    var hashing = PartitionedRateLimiter.Create<HttpContext, string>(ctx => SensitivePolicy(ctx.Request) is "login" or "account" || IsPasswordChange(ctx.Request)
+        ? RateLimitPartition.GetConcurrencyLimiter("hash", _ => new ConcurrencyLimiterOptions
+            { PermitLimit = rateLimits.HashingConcurrency, QueueLimit = rateLimits.HashingQueue, QueueProcessingOrder = QueueProcessingOrder.OldestFirst })
+        : RateLimitPartition.GetNoLimiter("none"));
+    if (!rateLimits.Enabled) { o.GlobalLimiter = hashing; return; }
     var general = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
         ctx.Request.Path.StartsWithSegments("/health") || IsStaticAsset(ctx.Request)
             ? RateLimitPartition.GetNoLimiter("exempt")
@@ -218,7 +228,7 @@ builder.Services.AddRateLimiter(o =>
             { PermitLimit = rateLimits.RespondPerHour, Window = TimeSpan.FromHours(1), QueueLimit = 0 }),
         _ => RateLimitPartition.GetNoLimiter("none"),
     });
-    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(general, sensitive);
+    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(general, sensitive, hashing);
 });
 
 // ---------- Health & telemetry ----------
@@ -370,6 +380,9 @@ static string ClientKey(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToSt
 static bool IsStaticAsset(HttpRequest r) =>
     r.Path.StartsWithSegments("/css") || r.Path.StartsWithSegments("/js") || r.Path.StartsWithSegments("/fonts") ||
     r.Path.StartsWithSegments("/img") || r.Path.Equals("/favicon.ico");
+
+static bool IsPasswordChange(HttpRequest r) =>
+    HttpMethods.IsPost(r.Method) && r.Path.StartsWithSegments("/Me/Settings", StringComparison.OrdinalIgnoreCase);
 
 static string? SensitivePolicy(HttpRequest r)
 {

@@ -152,6 +152,56 @@ Fresh database, final code (all fixes above), same harness:
 - **Login CPU**: ≈ 22 logins/s ceiling (by design).
 - The load generator shared the CPU with the system under test, so real capacity on dedicated hosts is higher than shown.
 
+## 8. Platform paths on a MonsterASP-sized instance (2026-12-21)
+
+The sections above test the original survey. This one tests the self-service platform (answering a user-built survey, owners watching results, sign-ups) on **one** instance shaped like the MonsterASP free plan: **1 CPU, 256 MB, workstation GC** (`tests/load/monsterasp-like.yml`). SQL Server had no limits; MonsterASP's shared SQL may be slower. Script: `tests/load/platform.js`.
+
+### 8a. Each path alone
+
+| Scenario | Throughput | p95 | Errors | Peak memory / CPU |
+|---|---|---|---|---|
+| Answer a survey (GET + POST), 20/s | 17 it/s | GET 6 ms · POST 11 ms | 0 % | 118 MB / 6 % |
+| Answer a survey, 100/s | 81 it/s | GET 3 ms · POST 8 ms | 0 % | 130 MB / 43 % |
+| Answer a survey, 200/s | 157 it/s | GET 11 ms · POST 21 ms | 0 % | 131 MB / 74 % |
+| 10 owners, no pause at all (results, live wall, autosave) | 66 it/s | results 60 ms · autosave 57 ms | 0 % | 116 MB / 100 % |
+| Sign-ups, 2/s | 2 it/s | 87 ms | 0 % | 127 MB / 25 % |
+
+Answering is cheap: a guarded counter update and two inserts. 200 answers a second is far beyond what a free-plan survey will see.
+
+### 8b. Worst day: everything at once (before / after)
+
+100 answers/s offered, 20 owners refreshing results and saving the builder every 1–3 s, 5 sign-ups/s, for 60 s. Both builds warmed up for 30 s first, same machine, same commands.
+
+| p95 | Before | After |
+|---|---|---|
+| Submit an answer | **841 ms** (fails the 800 ms threshold) | **309 ms** |
+| Open the answer page | 422 ms | 153 ms |
+| Results page | 579 ms | 181 ms |
+| Builder autosave | 704 ms | 201 ms |
+| Sign-up | 247 ms | 231 ms |
+| Median submit | 172 ms | 6 ms |
+| Errors / dropped iterations | 0 % / 79 | 0 % / 45 |
+| Peak memory | 199 MB | 189 MB |
+
+**What was wrong:** every results view and every live-wall poll re-ran the full aggregation (six grouped queries), and any number of password hashes (≈ 75 ms of CPU each) could run at once. On one core both competed with people answering.
+
+**Fixes:**
+1. Results are cached for `Caching:ResultsTtlSeconds` (5 s) per survey version, culture and filter, with single-flight: one computation serves every caller in that window. Proven by `Results_are_computed_once_per_interval_for_everyone`.
+2. A global bulkhead lets at most `RateLimiting:HashingConcurrency` (one per core) sign-ins, sign-ups and password changes hash at a time; the rest queue (up to 100) or get 429 with `Retry-After: 2`. Proven by `Parallel_sign_ins_beyond_the_bulkhead_are_told_to_retry`.
+
+No out-of-memory kill or restart in any run. The first run after a cold start is slower while .NET compiles hot paths; IIS on MonsterASP has the same warm-up after it stops an idle site.
+
+### 8c. Races on the platform (integration tests, real SQL Server)
+
+| Race | Result |
+|---|---|
+| 30 sign-ups with one address at once | One account; all 30 callers get the same answer |
+| One verification link posted 10 times at once | Works once |
+| One reset link posted 10 times at once | One password set |
+| Survey closed in the middle of 20 simultaneous answers | Count and rows match exactly; nothing gets in afterwards |
+| 20 survey creations at the quota (existing) | Exactly 4 |
+| Response cap 3 with 12 simultaneous answers (existing) | Exactly 3 |
+
 ## Reproduce
 
 ```bash
@@ -168,4 +218,9 @@ k6 -e PEAK=60 -e HOLD=60s grafana/k6 run worst-day.js
 # cache off vs on:      CACHING_ENABLED=false RATE_LIMITING_ENABLED=false docker compose up -d
 # instance failure:     docker kill survey-system-app1-1   (during a submit run)
 # database outage:      docker compose stop sql; sleep 20; docker compose start sql
+
+# section 8: one MonsterASP-sized instance on :8081
+RATE_LIMITING_ENABLED=false docker compose -f docker-compose.yml -f tests/load/monsterasp-like.yml up -d --build sql app1 mailpit
+k6 -e BASE_URL=http://localhost:8081 -e SCENARIO=respond -e RATE=200 -e DURATION=45s grafana/k6 run platform.js
+k6 -e BASE_URL=http://localhost:8081 -e SCENARIO=mixed -e RATE=100 -e VUS=20 -e THINK=2 -e SIGNUP_RATE=5 -e DURATION=60s grafana/k6 run platform.js
 ```

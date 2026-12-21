@@ -104,7 +104,8 @@ public sealed class OutboxWorker(
               -- "now" could look future-dated to an immediate poll (seen as a flaky test).
               WHERE Status = 0 AND NextAttemptAt <= DATEADD(MILLISECOND, 1, SYSUTCDATETIME())
                 AND (LockedUntil IS NULL OR LockedUntil < SYSUTCDATETIME())
-              ORDER BY NextAttemptAt)
+              -- Account mail (verify, reset) first: a burst of answers must not hold back a sign-up link behind the daily cap.
+              ORDER BY CASE WHEN MessageType = 'survey-confirmation' THEN 1 ELSE 0 END, NextAttemptAt)
             UPDATE next SET LockedUntil = DATEADD(SECOND, @lease, SYSUTCDATETIME()), Attempts = Attempts + 1
             OUTPUT inserted.MessageID, inserted.MessageType, inserted.Payload, inserted.Attempts, inserted.DedupKey;
             """, new { batch, lease = o.LeaseSeconds })).ToList();
