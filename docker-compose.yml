@@ -21,6 +21,7 @@ x-app: &app
     Email__Smtp__Port: "1025"
     Email__Smtp__UseStartTls: "false"
     Email__FromAddress: "survey@localhost.test"
+    Email__DailyCap: "100000"                    # load smokes send hundreds of mails to Mailpit; production keeps the low cap
     Email__SenderPostalAddress: "Survey System · Riyadh, Saudi Arabia"
     Bootstrap__AdminUserName: "admin"
     Bootstrap__AdminPassword: "${ADMIN_PASSWORD:-ChangeMe-Dev-Only-2026}"
