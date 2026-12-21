@@ -48,9 +48,11 @@
     def.sections.forEach(s => { keys.add(s.key); s.questions.forEach(q => keys.add(q.key)); });
     return keys;
   };
+  const KEY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
   const newKey = (prefix, taken) => {
     for (;;) {
-      const k = prefix + Math.random().toString(36).slice(2, 7);
+      // Keys are not secrets (the server validates them), but crypto avoids Math.random on principle.
+      const k = prefix + Array.from(crypto.getRandomValues(new Uint8Array(5)), b => KEY_CHARS[b % 36]).join("");
       if (!taken.has(k)) return k;
     }
   };

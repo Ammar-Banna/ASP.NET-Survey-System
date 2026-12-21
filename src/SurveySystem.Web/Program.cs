@@ -281,6 +281,14 @@ await Cli.BootstrapAdminAsync(app);
 app.Logger.LogInformation("Survey System {AppVersion} starting in {Environment}", AppVersion.Value, app.Environment.EnvironmentName);
 
 // ---------- Pipeline ----------
+// Body limit per request, whatever the server: under IIS in-process hosting (MonsterASP) the Kestrel limit
+// above does not apply and IIS would accept 30 MB.
+app.Use((ctx, next) =>
+{
+    var body = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (body is { IsReadOnly: false }) body.MaxRequestBodySize = 64 * 1024;
+    return next();
+});
 app.UseForwardedHeaders();
 // With Security:CookieSecure=Always the antiforgery and auth cookies refuse plain http (a 500 on every
 // form page). Redirect instead. Health and metrics stay reachable over http for local probes.

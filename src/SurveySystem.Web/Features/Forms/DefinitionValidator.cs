@@ -177,6 +177,9 @@ public static class DefinitionValidator
     private static void Text(LocalizedText? text, int max, List<ValidationIssue> issues, string? sk, string? qk)
     {
         if (text is null) return;
+        // Bidi overrides and other invisible characters can disguise a survey title or option label (U+202E etc.).
+        text.En = FormLogic.StripInvisible(text.En);
+        text.Ar = FormLogic.StripInvisible(text.Ar);
         if ((text.En?.Length ?? 0) > max || (text.Ar?.Length ?? 0) > max) issues.Add(new("Builder.Error.TextTooLong", sk, qk, max.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 

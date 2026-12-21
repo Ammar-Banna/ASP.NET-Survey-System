@@ -278,6 +278,25 @@ public static partial class FormLogic
         return text.Length == 0 ? null : text;
     }
 
+    /// <summary>
+    /// Removes the characters <see cref="CleanText"/> removes, without trimming or touching new lines,
+    /// so text being edited in the builder keeps its shape.
+    /// </summary>
+    public static string? StripInvisible(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return raw;
+        var sb = new StringBuilder(raw.Length);
+        foreach (var ch in raw.Normalize(NormalizationForm.FormC))
+        {
+            if (ch is '\n' or '\t') { sb.Append(ch); continue; }
+            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (cat is UnicodeCategory.Control or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned) continue;
+            if (cat is UnicodeCategory.Format && ch is not ('\u200C' or '\u200D')) continue;
+            sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
     public static string DigitsToAscii(string s)
     {
         var sb = new StringBuilder(s.Length);

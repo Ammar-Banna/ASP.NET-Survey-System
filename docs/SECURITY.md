@@ -48,7 +48,7 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 | **Timing attacks** (user enumeration, token compare) | Yes | Unknown users still run a full PBKDF2 verify against a dummy hash; generic error text; `FixedTimeEquals` for TOTP codes and the metrics token | `Login_succeeds_and_failure_message_does_not_reveal_which_part_was_wrong` | Network jitter hides the rest |
 | **Session theft / stale sessions** | Yes | `HttpOnly`, `Secure` (`__Host-` prefix in production), `SameSite=Strict`, 30 min sliding; security stamp checked on every request, so a password change, 2FA change or CLI reset signs out every other session | `Changing_password_signs_out_other_sessions` | — |
 | **Password storage** | Yes | ASP.NET Core Identity `PasswordHasher` (PBKDF2-HMAC-SHA512, salted, 100k iterations) | `Passwords_are_hashed_never_stored_in_plain_text` | Login is CPU-bound (≈ 22/s on 2×1 CPU, see load report). A distributed attacker could use it to burn CPU; the edge should rate-limit `/Admin/*` globally |
-| **Insecure randomness** (`Math.random` etc.) | Yes | TOTP secrets: `RandomNumberGenerator` (160 bits). Cookies/tokens: Data Protection. No security value comes from `Math.random` (the browser JS has none) | `Totp_secret_uses_csprng_and_is_160_bits` | The survey idempotency token is a `Guid` v4; it is not a secret (guessing one only makes *your own* post count as a replay) |
+| **Insecure randomness** (`Math.random` etc.) | Yes | TOTP secrets: `RandomNumberGenerator` (160 bits). Cookies/tokens: Data Protection. No security value comes from `Math.random`; the builder's question keys (not secrets, validated by the server) use `crypto.getRandomValues` since 2026-12-21 | `Totp_secret_uses_csprng_and_is_160_bits` | The survey idempotency token is a `Guid` v4; it is not a secret (guessing one only makes *your own* post count as a replay) |
 | **Padding oracle** | Low | Data Protection uses authenticated encryption (AES-256-CBC + HMAC-SHA256, encrypt-then-MAC); tampered cookies are rejected before decryption output is used | Framework guarantee | — |
 | **SAML forgery, nOAuth unverified e-mail claims, JWT algorithm confusion** | **No** | There is no SAML, OAuth or JWT. Admin sign-in is local cookie auth | — | Re-review if SSO is added: then pin the IdP, require verified e-mail, and pin JWT algorithms |
 
@@ -112,6 +112,21 @@ Counters live in each instance's memory. With N instances behind the LB an IP ca
 | Sign-up spam | Honeypot field, `account` rate limit (10/hour/IP), unverified accounts deleted after 7 days, registration kill switch | — |
 
 Residual: a determined spammer with many IPs can still create unverified accounts (they expire); add a CAPTCHA (e.g. Cloudflare Turnstile) when moving to Cloudflare.
+
+## Pre-launch attacker review (2026-12-21)
+
+A second pass, done as an attacker would, before the MonsterASP launch.
+
+| Attack | Finding | Fix | Proof | Residual risk |
+|---|---|---|---|---|
+| **Bidi / invisible characters in survey texts** (`Invoice\u202Efdp.exe`) | Names and answers were cleaned, survey titles and option labels were not | Every builder text loses control, format (except ZWNJ/ZWJ) and private-use characters when saved | `Saved_survey_texts_lose_bidi_overrides`, `Invisible_characters_are_removed` | Visually similar letters from one script stay possible; reports and moderation handle impersonation |
+| **Password-reset poisoning** via `Host` / `X-Forwarded-Host` | Not exploitable | Stored links carry no host; `Survey:PublicBaseUrl` is prepended at send time | `Reset_link_ignores_a_forged_host_header` | — |
+| **Truncation collisions** on member e-mail | Not exploitable | Over-long addresses are refused (422), never cut to the column size | `Overlong_email_is_refused_not_truncated` | — |
+| **Server file disclosure** (`appsettings.Production.json`, `web.config`, `.git`) | Not exploitable | Only `wwwroot` is served | `Server_files_are_not_served` | The host's own IIS handlers; production keeps secrets only in that one settings file |
+| **Secrets in error pages** | Not exploitable | Production error page is generic; exception text goes to the log only | `Errors_show_no_stack_trace_or_secret` | — |
+| **Large bodies under IIS** | Kestrel's 64 KB body limit does not apply under IIS in-process hosting (IIS allows 30 MB) | The same 64 KB limit is set per request through `IHttpMaxRequestBodySizeFeature`, whatever the server | Code in `Program.cs` | — |
+| **Template injection** through `{{q:key}}` piping | Not exploitable | Text is HTML-encoded first; only `{{q:[a-z0-9_]{1,16}}}` becomes an inert placeholder | `Piped_text_is_encoded_before_placeholders_are_added` | — |
+| **Prototype pollution, XXE, WebSockets, RLS bypass** | Do not apply | No JSON merge into JS objects from users, no XML input, no WebSockets, no BaaS row-level security (ownership is checked in every SQL statement and tested as IDOR) | IDOR tests in `PlatformTests` | — |
 
 ## Residual risks, by priority
 
