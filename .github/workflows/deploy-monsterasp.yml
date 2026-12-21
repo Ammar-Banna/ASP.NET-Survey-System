@@ -73,6 +73,7 @@ jobs:
           DB_LIMIT_MB: ${{ vars.DB_LIMIT_MB }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}   # a secret, not a variable: public run logs must not show it
         run: |
           $settings = [ordered]@{
             ConnectionStrings = @{ Survey = $env:SQL }
@@ -91,6 +92,7 @@ jobs:
           if ($env:TURNSTILE_SITE_KEY -and $env:TURNSTILE_SECRET_KEY) {
             $settings.Captcha = @{ SiteKey = $env:TURNSTILE_SITE_KEY; SecretKey = $env:TURNSTILE_SECRET_KEY }
           }
+          if ($env:ALERT_EMAIL) { $settings.Alerts = @{ AdminEmail = $env:ALERT_EMAIL } }
           if ($env:METRICS_TOKEN) { $settings.Security = @{ MetricsToken = $env:METRICS_TOKEN } }
           $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 publish/appsettings.Production.json
           Write-Output "Sections written: $($settings.Keys -join ', ')"

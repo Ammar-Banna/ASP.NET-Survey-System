@@ -41,6 +41,28 @@ The compose file uses `sa` only because it is a local, throw-away stack.
 
 ## Backups and disaster recovery
 
+### On MonsterASP (what actually runs, D-16)
+| Target | Value |
+|---|---|
+| **RPO** | 7 days: the workflow *Weekly encrypted backup* runs Sundays 02:17 UTC (or on demand from the Actions tab) |
+| **RTO** | 2 hours: download, decrypt, import, point the connection string at it |
+| Kept | 30 days as GitHub artifacts, encrypted with AES-256 (the repository is public: anyone signed in to GitHub can download an artifact, nobody can read it without the passphrase) |
+| Proof | Every run imports the backup into a throwaway SQL Server and runs `DBCC CHECKDB`; the counts are in the artifact's `.txt`. A separate job does a full round trip whenever the backup scripts change |
+
+Turn it on: variable `BACKUP_ENABLED=true`, secrets `BACKUP_CONNECTION_STRING` (the panel's **remote** connection string) and `BACKUP_PASSPHRASE` (20+ characters, also stored in a password manager). If the export cannot connect, the host's database firewall is blocking GitHub's runners: allow remote access in the MonsterASP database panel.
+
+A bacpac export is not a point-in-time snapshot; Sunday 02:17 UTC is chosen because almost nothing is written then.
+
+**Restore** (to a new, empty database):
+```bash
+dotnet tool install -g microsoft.sqlpackage
+BACKUP_PASSPHRASE='…' deploy/backup/backup.sh decrypt survey-backup-YYYYMMDD-HHMM.bacpac.enc restore.bacpac
+sqlpackage /Action:Import /SourceFile:restore.bacpac /TargetConnectionString:"<new empty database>"
+```
+Then put the new connection string in the `MONSTERASP_SQL_CONNECTION_STRING` secret and deploy. Data Protection keys are inside the backup, so existing sign-ins and two-factor secrets keep working.
+
+### For a larger deployment
+
 | Target | Value | How |
 |---|---|---|
 | **RPO** (max data loss) | ≤ 5 minutes | Full backup daily + log backups every 5 min (`FULL` recovery model), or the managed service's point-in-time restore (Azure SQL: automatic, 7–35 days) |
@@ -83,6 +105,21 @@ At real survey sizes restores take seconds; the RTO is dominated by people and D
 | Region / data centre | Yes | Geo-redundant backups (restore in another region within the RTO). A warm standby region is only worth it if the business needs < 1 h regional RTO |
 
 ---
+
+## Uptime monitoring (D-15)
+
+The only alarm that still works when the app is down must live outside it. Create a free UptimeRobot account (owner action):
+1. **Add New Monitor** → type **HTTP(s)**, URL `https://<site>/health/ready`, interval **5 minutes**.
+2. Alert contact: the owner's e-mail (and the mobile app for push).
+3. Optional second monitor on `/` with keyword `Survey` to catch a page that answers 200 but renders wrong.
+
+`/health/ready` returns 503 when the database is unreachable, so one monitor covers both the app and the database. Expect a few seconds of downtime per deploy (D-17); UptimeRobot only alerts after a failed check is confirmed.
+
+## Errors and admin alerts (D-14, D-21)
+
+Every `Error` log entry is also saved to `dbo.ErrorLog` (personal data scrubbed, kept 14 days) and shown in Admin → **Health**, grouped by problem, with the trace id to find the request. The same page shows daily counters for 14 days: sign-ups, surveys created, answers, e-mails sent, errors.
+
+With the `ALERT_EMAIL` secret set, the admin gets an e-mail for each **new** problem and when the database passes 85 % or 95 %: at most one per problem per day and at most `Alerts:MaxPerDay` (5) per day in total, because alerts share the provider's 300/day quota with real users' mail.
 
 ## Alerts and what to do
 

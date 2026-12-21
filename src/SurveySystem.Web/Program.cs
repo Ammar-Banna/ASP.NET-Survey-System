@@ -33,6 +33,9 @@ builder.Logging.ClearProviders();
 if (builder.Environment.IsDevelopment()) builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.IncludeScopes = true; });
 else builder.Logging.AddJsonConsole(o => { o.IncludeScopes = true; o.UseUtcTimestamp = true; o.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ"; });
 builder.Logging.Configure(o => o.ActivityTrackingOptions = ActivityTrackingOptions.TraceId | ActivityTrackingOptions.SpanId);
+// Errors also go to the app's own database: the free host gives no log access (D-14).
+builder.Services.AddSingleton<ErrorLogSink>();
+builder.Logging.Services.AddSingleton<ILoggerProvider, DbErrorLoggerProvider>();
 
 // ---------- Options ----------
 builder.Services.Configure<SurveyOptions>(config.GetSection("Survey"));
@@ -64,6 +67,7 @@ builder.Services.AddScoped<SurveyStore>();
 builder.Services.AddScoped<ResponseService>();
 builder.Services.AddScoped<ResultsService>();
 builder.Services.AddScoped<PlatformAdmin>();
+builder.Services.AddScoped<OpsReport>();
 builder.Services.AddSingleton<Templates>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<StorageGuard>();
@@ -81,8 +85,12 @@ builder.Services.AddHttpClient("turnstile", c => c.Timeout = TimeSpan.FromSecond
 builder.Services.AddSingleton<TurnstileVerifier>();
 builder.Services.AddSingleton<OutboxWorker>();
 builder.Services.AddSingleton<RetentionWorker>();
+builder.Services.Configure<AlertOptions>(config.GetSection("Alerts"));
+builder.Services.AddSingleton<AdminAlerts>();
+builder.Services.AddSingleton<ErrorLogWorker>();
 if (!isCli)
 {
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<ErrorLogWorker>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxWorker>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<RetentionWorker>());
 }

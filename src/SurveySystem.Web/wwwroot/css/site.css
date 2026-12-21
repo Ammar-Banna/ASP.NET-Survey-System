@@ -298,6 +298,12 @@ html[dir="rtl"] .toast { translate: 50% 0; }
 .stat { margin: 0; padding: 20px; display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
 .stat-label { font-size: .875rem; font-weight: 600; color: var(--c-muted); margin: 0; }
 .stat-value { font-size: 2rem; font-weight: 600; line-height: 1.1; margin: 0; letter-spacing: -0.02em; }
+.stat-value.small-value { font-size: 1.15rem; letter-spacing: 0; overflow-wrap: anywhere; }
+.error-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.error-item { border-block-end: 1px solid var(--c-border); padding-block: 4px; }
+.error-item summary { gap: 8px; font-weight: 500; }
+.error-msg { overflow-wrap: anywhere; }
+.error-trace { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 20rem; overflow: auto; font: .8rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--c-primary-wash); padding: 12px; border-radius: 8px; }
 .stat-text { font-size: 1.35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stat-sub { margin: 0; font-size: .85rem; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .stat-alert { border-color: rgb(179 36 45 / .35); }

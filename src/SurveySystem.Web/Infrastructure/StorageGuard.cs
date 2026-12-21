@@ -1,5 +1,6 @@
 using Dapper;
 using Microsoft.Extensions.Options;
+using SurveySystem.Web.Features.Notifications;
 
 namespace SurveySystem.Web.Infrastructure;
 
@@ -16,7 +17,7 @@ public sealed record StorageStatus(StorageLevel Level, long UsedBytes, long Limi
 /// full, new surveys and new answers are refused so that everything else (sign-in, results, exports, deleting
 /// to make room) keeps working instead of every write failing at once. Checked at most every few minutes.
 /// </summary>
-public sealed class StorageGuard(Db db, IOptions<PlatformOptions> options, TimeProvider time, AppMetrics metrics, ILogger<StorageGuard> logger)
+public sealed class StorageGuard(Db db, IOptions<PlatformOptions> options, TimeProvider time, AppMetrics metrics, AdminAlerts alerts, ILogger<StorageGuard> logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private StorageStatus _status = StorageStatus.Unlimited;
@@ -62,8 +63,15 @@ public sealed class StorageGuard(Db db, IOptions<PlatformOptions> options, TimeP
             _status = new StorageStatus(LevelFor(used, limit, o.StorageWarnPercent, o.StorageFullPercent), used, limit);
             _checkedAt = time.GetUtcNow();
             if (_status.Level != previous && _status.Level != StorageLevel.Ok)
+            {
                 logger.LogWarning("Database is {Percent}% full ({UsedMb} of {LimitMb} MB): level {Level}",
                     _status.Percent, used / (1024 * 1024), o.StorageLimitMb, _status.Level);
+                await alerts.RaiseAsync($"storage:{_status.Level}", $"Database {_status.Percent}% full",
+                    _status.Level == StorageLevel.Full
+                        ? $"The database uses {used / (1024 * 1024)} of {o.StorageLimitMb} MB. New surveys and new answers are refused until space is freed. See docs/OPERATIONS.md, \"Database nearly full\"."
+                        : $"The database uses {used / (1024 * 1024)} of {o.StorageLimitMb} MB. At {o.StorageFullPercent}% new surveys and answers will be refused. See docs/OPERATIONS.md, \"Database nearly full\".",
+                    ct);
+            }
             return _status;
         }
         finally

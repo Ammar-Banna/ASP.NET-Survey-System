@@ -1,0 +1,114 @@
+name: Weekly encrypted backup
+
+# D-16: a weekly logical backup of the production database, encrypted, kept 30 days as an artifact, and
+# restored into a throwaway SQL Server every time to prove it can be read. Off until the owner sets
+# variable BACKUP_ENABLED=true and secrets BACKUP_CONNECTION_STRING and BACKUP_PASSPHRASE.
+on:
+  schedule:
+    - cron: "17 2 * * 0"        # Sundays 02:17 UTC, the quietest hour: a bacpac export is not a snapshot
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/backup.yml", "deploy/backup/**"]
+  pull_request:
+    paths: [".github/workflows/backup.yml", "deploy/backup/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-${{ github.event_name }}
+  cancel-in-progress: false
+
+env:
+  RESTORE_SA: "Restore_Only_9!"   # throwaway container that lives for this job only
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  backup:
+    # Production backup only on the schedule or a manual run, and only when the owner turned it on.
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: "Restore_Only_9!" }
+        ports: ["1433:1433"]
+    env:
+      BACKUP_CONNECTION_STRING: ${{ secrets.BACKUP_CONNECTION_STRING }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check settings
+        run: |
+          [ -n "$BACKUP_CONNECTION_STRING" ] || { echo "::error::Secret BACKUP_CONNECTION_STRING is missing (docs/OPERATIONS.md, Backups)"; exit 1; }
+          [ ${#BACKUP_PASSPHRASE} -ge 20 ] || { echo "::error::Secret BACKUP_PASSPHRASE is missing or shorter than 20 characters"; exit 1; }
+      - name: Install sqlpackage
+        run: dotnet tool install -g microsoft.sqlpackage && echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: Export and encrypt
+        run: |
+          name="survey-backup-$(date -u +%Y%m%d-%H%M)"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          deploy/backup/backup.sh export "$BACKUP_CONNECTION_STRING" "$name.bacpac.enc" | tee "$name.txt"
+      - name: Restore test
+        run: |
+          deploy/backup/backup.sh decrypt "$NAME.bacpac.enc" restore.bacpac
+          for i in $(seq 1 30); do docker exec "${{ job.services.sql.id }}" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$RESTORE_SA" -Q "SELECT 1" >/dev/null 2>&1 && break; sleep 2; done
+          sqlpackage /Action:Import /SourceFile:restore.bacpac /Quiet:true \
+            /TargetConnectionString:"Server=localhost,1433;Database=RestoreTest;User ID=sa;Password=$RESTORE_SA;TrustServerCertificate=True"
+          rm -f restore.bacpac
+          docker exec "${{ job.services.sql.id }}" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$RESTORE_SA" -d RestoreTest -b -h -1 -Q "
+            SET NOCOUNT ON;
+            DBCC CHECKDB('RestoreTest') WITH NO_INFOMSGS;
+            SELECT 'migrations', COUNT(*) FROM dbo.SchemaVersions UNION ALL
+            SELECT 'accounts', COUNT(*) FROM dbo.Accounts UNION ALL
+            SELECT 'surveys', COUNT(*) FROM dbo.Surveys UNION ALL
+            SELECT 'answers', COUNT(*) FROM dbo.FormResponses;" | tee -a "$NAME.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            ${{ env.NAME }}.bacpac.enc
+            ${{ env.NAME }}.txt
+          retention-days: 30
+          if-no-files-found: error
+
+  roundtrip:
+    # Proves the scripts still work whenever they change: migrate a fresh database, back it up, restore it, compare.
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: "Restore_Only_9!" }
+        ports: ["1433:1433"]
+    env:
+      BACKUP_PASSPHRASE: roundtrip-test-passphrase-not-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "10.0.x" }
+      - name: Install sqlpackage
+        run: dotnet tool install -g microsoft.sqlpackage && echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: Migrate a source database
+        run: |
+          sql() { docker exec "${{ job.services.sql.id }}" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$RESTORE_SA" -b -h -1 -Q "$1"; }
+          for i in $(seq 1 30); do sql "SELECT 1" >/dev/null 2>&1 && break; sleep 2; done
+          sql "CREATE DATABASE BackupSrc"
+          Startup__SkipChecks=true ConnectionStrings__Survey="Server=localhost,1433;Database=BackupSrc;User ID=sa;Password=$RESTORE_SA;TrustServerCertificate=True" \
+            dotnet run --project src/SurveySystem.Web -c Release --no-launch-profile -- migrate
+      - name: Back up, restore, compare
+        run: |
+          # sql <database> <query>
+          sql() { docker exec "${{ job.services.sql.id }}" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$RESTORE_SA" -d "$1" -b -h -1 -Q "SET NOCOUNT ON; $2"; }
+          base="Server=localhost,1433;User ID=sa;Password=$RESTORE_SA;TrustServerCertificate=True"
+          deploy/backup/backup.sh export "$base;Database=BackupSrc" test.bacpac.enc
+          if BACKUP_PASSPHRASE=wrong deploy/backup/backup.sh decrypt test.bacpac.enc wrong.bacpac 2>/dev/null; then echo "::error::decrypted with a wrong passphrase"; exit 1; fi
+          deploy/backup/backup.sh decrypt test.bacpac.enc restore.bacpac
+          sqlpackage /Action:Import /SourceFile:restore.bacpac /TargetConnectionString:"$base;Database=RestoreTest" /Quiet:true
+          q="SELECT (SELECT COUNT(*) FROM dbo.SchemaVersions), (SELECT COUNT(*) FROM dbo.Countries), (SELECT COUNT(*) FROM dbo.Skills)"
+          src=$(sql BackupSrc "$q" | xargs); dst=$(sql RestoreTest "$q" | xargs)
+          echo "source: $src  restored: $dst"
+          [ "$src" = "$dst" ] || { echo "::error::restored database differs from the source"; exit 1; }
+          sql RestoreTest "DBCC CHECKDB('RestoreTest') WITH NO_INFOMSGS"

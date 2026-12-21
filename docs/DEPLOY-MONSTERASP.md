@@ -46,6 +46,8 @@ Go to **Settings → Secrets and variables → Actions**.
 | Secret | `METRICS_TOKEN` | optional, protects `/metrics` |
 | Variable + Secret | `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` | optional CAPTCHA on sign-up. Create a free widget in the Cloudflare dashboard (Turnstile → Add widget, hostname = the site's address). Without both, sign-up has no CAPTCHA. |
 | Variable | `DB_LIMIT_MB` | optional, default 1024: the database size the storage guard protects |
+| Secret | `ALERT_EMAIL` | optional: where error and storage alerts go (at most 5 a day). A secret so the public run log never shows it |
+| Variable + Secrets | `BACKUP_ENABLED=true` + `BACKUP_CONNECTION_STRING` + `BACKUP_PASSPHRASE` | optional weekly encrypted backup (workflow *Weekly encrypted backup*). Use the **remote** connection string from the MonsterASP database panel. The passphrase must be 20+ characters; keep a copy in a password manager, since backups cannot be read without it |
 | Variable | **`MONSTERASP_DEPLOY`** | safety switch: while it is not `true`, a manual run deploys nothing. The owner decides when to set it. |
 
 ## 4. Releasing
