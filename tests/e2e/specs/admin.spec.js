@@ -38,7 +38,7 @@ test.describe("admin", () => {
     await expectAccessible(page, "Arabic dashboard");
     await page.locator(".lang-switch button").click();
 
-    for (const path of ["/Admin/Security", "/Admin/Outbox"]) {
+    for (const path of ["/Admin/Security", "/Admin/Outbox", "/Admin/Platform", "/Admin/Health"]) {
       await page.goto(path);
       await expectAccessible(page, path);
       await expectNoHorizontalOverflow(page, path);

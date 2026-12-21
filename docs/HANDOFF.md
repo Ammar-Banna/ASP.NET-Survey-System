@@ -16,6 +16,9 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 | Owner actions | All optional, each off until set (see `docs/DEPLOY-MONSTERASP.md`): UptimeRobot monitor on `/health/ready`; Turnstile keys; secret `ALERT_EMAIL`; backup (`BACKUP_ENABLED` + `BACKUP_CONNECTION_STRING` + `BACKUP_PASSPHRASE`). |
 
 ## Gotchas
+- Dapper sends strings as NVARCHAR. For VARCHAR/CHAR key columns (`OutboxMessages.DedupKey`, `Surveys.PublicId`) pass `Db.Key(...)` or a `DbString { IsAnsi = true }`, or SQL Server scans the table and waits on rows other requests are inserting. Tests named `*_does_not_wait_*` pin this.
+- Deleted surveys are only hidden (`Surveys.DeletedAt`); every owner and public query must filter `DeletedAt IS NULL`. The retention job purges them after 7 days.
+- Colours: use the tokens at the top of `site.css`; no raw hex outside `:root` and the accent themes.
 - Errors (level Error and above) are also written to `dbo.ErrorLog` through `ErrorLogSink` → `ErrorLogWorker`; the worker's own failures are logged as warnings so they cannot loop. Admin → Health shows them.
 - Admin alerts go through the outbox as `admin-alert` and count against the daily e-mail cap; they are capped at `Alerts:MaxPerDay`.
 - The outbox sends account mail (verify, reset) before survey confirmations; the daily cap still covers both. The compose stack lifts the cap because the load smokes queue hundreds of confirmations.

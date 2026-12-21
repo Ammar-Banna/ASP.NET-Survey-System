@@ -27,6 +27,10 @@ public sealed record SurveyRecord(int SurveyID, string PublicId, int OwnerID, st
 
 public enum SaveOutcome { Saved, NotFound, Conflict, Invalid }
 
+public enum RestoreOutcome { Restored, NotFound, QuotaFull }
+
+public sealed record TrashedSurvey(int SurveyID, string Title, int ResponseCount, DateTime DeletedAt, DateTime PurgeAt);
+
 public sealed record SaveResult(SaveOutcome Outcome, string? Revision = null, List<ValidationIssue>? Issues = null);
 
 /// <summary>
@@ -54,14 +58,14 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
     {
         await using var c = await db.OpenAsync(ct);
         return (await c.QueryAsync<SurveyRecord>(new CommandDefinition(
-            "SELECT " + Columns + " FROM dbo.Surveys WHERE OwnerID = @ownerId ORDER BY UpdatedAt DESC, SurveyID DESC", new { ownerId }, cancellationToken: ct))).ToList();
+            "SELECT " + Columns + " FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL ORDER BY UpdatedAt DESC, SurveyID DESC", new { ownerId }, cancellationToken: ct))).ToList();
     }
 
     public async Task<SurveyRecord?> GetAsync(int ownerId, int surveyId, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
         return await c.QuerySingleOrDefaultAsync<SurveyRecord>(new CommandDefinition(
-            "SELECT " + Columns + " FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId", new { surveyId, ownerId }, cancellationToken: ct));
+            "SELECT " + Columns + " FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL", new { surveyId, ownerId }, cancellationToken: ct));
     }
 
     public async Task<SurveyRecord?> GetByPublicIdAsync(string publicId, CancellationToken ct = default)
@@ -69,7 +73,8 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         if (!IsPublicId(publicId)) return null;
         await using var c = await db.OpenAsync(ct);
         return await c.QuerySingleOrDefaultAsync<SurveyRecord>(new CommandDefinition(
-            "SELECT " + Columns + " FROM dbo.Surveys WHERE PublicId = @publicId", new { publicId }, cancellationToken: ct));
+            "SELECT " + Columns + " FROM dbo.Surveys WHERE PublicId = @publicId AND DeletedAt IS NULL",
+            new { publicId = new DbString { Value = publicId, IsAnsi = true, IsFixedLength = true, Length = 10 } }, cancellationToken: ct)); // CHAR(10): seek, not scan
     }
 
     /// <summary>Creates a draft. The per-account quota is enforced inside the transaction under a lock on the owner's row,
@@ -88,7 +93,7 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
             await using var c = await db.OpenAsync(ct);
             await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
             await c.ExecuteAsync(new CommandDefinition("SELECT 1 FROM dbo.Accounts WITH (UPDLOCK, ROWLOCK) WHERE AccountID = @ownerId", new { ownerId }, tx, cancellationToken: ct));
-            var count = await c.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId", new { ownerId }, tx, cancellationToken: ct));
+            var count = await c.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL", new { ownerId }, tx, cancellationToken: ct));
             if (count >= Limits.MaxSurveysPerAccount)
             {
                 metrics.Forms("quota-reached");
@@ -141,11 +146,11 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         var newRev = await c.QuerySingleOrDefaultAsync<byte[]>(new CommandDefinition("""
             UPDATE dbo.Surveys SET DraftJson = @json, Title = @title, UpdatedAt = SYSUTCDATETIME()
             OUTPUT INSERTED.RowVer
-            WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND (@expected IS NULL OR RowVer = @expected)
+            WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL AND (@expected IS NULL OR RowVer = @expected)
             """, new { json = def.ToJson(), title = TitleOf(def), surveyId, ownerId, expected }, cancellationToken: ct));
         if (newRev is not null) return new SaveResult(SaveOutcome.Saved, Convert.ToBase64String(newRev));
         var exists = await c.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COUNT(*) FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId", new { surveyId, ownerId }, cancellationToken: ct));
+            "SELECT COUNT(*) FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL", new { surveyId, ownerId }, cancellationToken: ct));
         return new SaveResult(exists == 0 ? SaveOutcome.NotFound : SaveOutcome.Conflict);
     }
 
@@ -164,7 +169,7 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
             DECLARE @v INT = (SELECT ISNULL(MAX(Version), 0) + 1 FROM dbo.SurveyVersions WITH (UPDLOCK, HOLDLOCK) WHERE SurveyID = @surveyId);
             INSERT INTO dbo.SurveyVersions (SurveyID, Version, DefinitionJson) VALUES (@surveyId, @v, @json);
             UPDATE dbo.Surveys SET PublishedVersion = @v, Status = CASE WHEN Status = 3 THEN 3 ELSE 1 END, UpdatedAt = SYSUTCDATETIME()
-             WHERE SurveyID = @surveyId AND OwnerID = @ownerId;
+             WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL;
             SELECT @v;
             """, new { surveyId, ownerId, json = def.ToJson() }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
@@ -177,7 +182,7 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         await using var c = await db.OpenAsync(ct);
         return await c.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.Surveys SET Status = @status, UpdatedAt = SYSUTCDATETIME()
-             WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND PublishedVersion IS NOT NULL AND Status IN (1, 2)
+             WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL AND PublishedVersion IS NOT NULL AND Status IN (1, 2)
             """, new { status = open ? SurveyStatus.Open : SurveyStatus.Closed, surveyId, ownerId }, cancellationToken: ct)) == 1;
     }
 
@@ -188,17 +193,49 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         await using var c = await db.OpenAsync(ct);
         return await c.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.Surveys SET MaxResponses = @maxResponses, CloseAt = @closeAtUtc, PublicResults = @publicResults, UpdatedAt = SYSUTCDATETIME()
-             WHERE SurveyID = @surveyId AND OwnerID = @ownerId
+             WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL
             """, new { maxResponses, closeAtUtc, publicResults, surveyId, ownerId }, cancellationToken: ct)) == 1;
     }
 
+    public const int TrashDays = 7;
+
+    /// <summary>Moves the survey to the trash: hidden everywhere, link dead, restorable for <see cref="TrashDays"/> days (D-19).</summary>
     public async Task<bool> DeleteAsync(int ownerId, int surveyId, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
-        var ok = await c.ExecuteAsync(new CommandDefinition("DELETE FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId",
-            new { surveyId, ownerId }, commandTimeout: 120, cancellationToken: ct)) == 1;
+        var ok = await c.ExecuteAsync(new CommandDefinition(
+            "UPDATE dbo.Surveys SET DeletedAt = SYSUTCDATETIME() WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL",
+            new { surveyId, ownerId }, cancellationToken: ct)) == 1;
         if (ok) metrics.Forms("deleted");
         return ok;
+    }
+
+    public async Task<IReadOnlyList<TrashedSurvey>> TrashAsync(int ownerId, CancellationToken ct = default)
+    {
+        await using var c = await db.OpenAsync(ct);
+        return (await c.QueryAsync<TrashedSurvey>(new CommandDefinition("""
+            SELECT SurveyID, Title, ResponseCount, DeletedAt, DATEADD(DAY, @days, DeletedAt) AS PurgeAt
+              FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NOT NULL ORDER BY DeletedAt DESC
+            """, new { ownerId, days = TrashDays }, cancellationToken: ct))).ToList();
+    }
+
+    /// <summary>Takes a survey out of the trash, unless that would exceed the owner's quota (same lock as <see cref="CreateAsync"/>).</summary>
+    public async Task<RestoreOutcome> RestoreAsync(int ownerId, int surveyId, CancellationToken ct = default)
+    {
+        await using var c = await db.OpenAsync(ct);
+        await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
+        await c.ExecuteAsync(new CommandDefinition("SELECT 1 FROM dbo.Accounts WITH (UPDLOCK, ROWLOCK) WHERE AccountID = @ownerId", new { ownerId }, tx, cancellationToken: ct));
+        var row = await c.QuerySingleOrDefaultAsync<(int Active, int Trashed)>(new CommandDefinition("""
+            SELECT (SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL),
+                   (SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND SurveyID = @surveyId AND DeletedAt IS NOT NULL)
+            """, new { ownerId, surveyId }, tx, cancellationToken: ct));
+        if (row.Trashed == 0) return RestoreOutcome.NotFound;
+        if (row.Active >= Limits.MaxSurveysPerAccount) return RestoreOutcome.QuotaFull;
+        await c.ExecuteAsync(new CommandDefinition("UPDATE dbo.Surveys SET DeletedAt = NULL, UpdatedAt = SYSUTCDATETIME() WHERE SurveyID = @surveyId AND OwnerID = @ownerId",
+            new { ownerId, surveyId }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        metrics.Forms("restored");
+        return RestoreOutcome.Restored;
     }
 
     public async Task<bool> DeleteResponseAsync(int ownerId, int surveyId, long responseId, CancellationToken ct = default)

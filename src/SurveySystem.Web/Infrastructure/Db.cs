@@ -1,3 +1,4 @@
+using Dapper;
 using Microsoft.Data.SqlClient;
 
 namespace SurveySystem.Web.Infrastructure;
@@ -9,6 +10,13 @@ public sealed class Db(IConfiguration configuration)
         ?? throw new InvalidOperationException("Connection string 'ConnectionStrings:Survey' is not configured.");
 
     public string ConnectionString => _connectionString;
+
+    /// <summary>
+    /// A parameter for a VARCHAR key column such as OutboxMessages.DedupKey. Dapper sends strings as NVARCHAR, which makes
+    /// SQL Server convert the column and scan the table instead of seeking the index; the scan then waits on rows other
+    /// requests are still inserting.
+    /// </summary>
+    public static DbString Key(string value) => new() { Value = value, IsAnsi = true, Length = 100 };
 
     public async Task<SqlConnection> OpenAsync(CancellationToken ct = default)
     {

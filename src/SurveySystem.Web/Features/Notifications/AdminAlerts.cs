@@ -33,14 +33,20 @@ public sealed class AdminAlerts(Db db, IOptions<AlertOptions> options, ILogger<A
         try
         {
             await using var c = await db.OpenAsync(ct);
-            // The lock on the count makes two instances agree on the daily limit.
+            await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
+            // An application lock makes instances take turns on the daily count. The count itself skips locked rows:
+            // a serializable range lock here would block every survey answer queuing its confirmation mail.
+            await c.ExecuteAsync(new CommandDefinition(
+                "EXEC sp_getapplock @Resource = 'admin-alerts', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000",
+                transaction: tx, cancellationToken: ct));
             var queued = await c.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.OutboxMessages (MessageType, Payload, DedupKey)
                 SELECT 'admin-alert', @payload, @dedup
                  WHERE NOT EXISTS (SELECT 1 FROM dbo.OutboxMessages WHERE DedupKey = @dedup)
-                   AND (SELECT COUNT(*) FROM dbo.OutboxMessages WITH (UPDLOCK, HOLDLOCK)
+                   AND (SELECT COUNT(*) FROM dbo.OutboxMessages WITH (READPAST)
                          WHERE MessageType = 'admin-alert' AND CreatedAt >= CAST(CAST(SYSUTCDATETIME() AS DATE) AS DATETIME2(3))) < @max
-                """, new { payload, dedup, max = options.Value.MaxPerDay }, cancellationToken: ct));
+                """, new { payload, dedup = Db.Key(dedup), max = options.Value.MaxPerDay }, tx, cancellationToken: ct));
+            await tx.CommitAsync(ct);
             return queued == 1;
         }
         catch (SqlException ex) when (ex.Number is 2601 or 2627) { return false; }   // another instance queued it first

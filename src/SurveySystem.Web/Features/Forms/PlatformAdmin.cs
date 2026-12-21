@@ -17,8 +17,8 @@ public sealed class PlatformAdmin(Db db)
         return await c.QuerySingleAsync<PlatformStats>("""
             SELECT (SELECT COUNT(*) FROM dbo.Accounts) AS Accounts,
                    (SELECT COUNT(*) FROM dbo.Accounts WHERE EmailVerifiedAt IS NOT NULL) AS VerifiedAccounts,
-                   (SELECT COUNT(*) FROM dbo.Surveys) AS Surveys,
-                   (SELECT COUNT(*) FROM dbo.Surveys WHERE Status = 1) AS OpenSurveys,
+                   (SELECT COUNT(*) FROM dbo.Surveys WHERE DeletedAt IS NULL) AS Surveys,
+                   (SELECT COUNT(*) FROM dbo.Surveys WHERE Status = 1 AND DeletedAt IS NULL) AS OpenSurveys,
                    (SELECT ISNULL(SUM(CAST(ResponseCount AS BIGINT)), 0) FROM dbo.Surveys) AS Responses,
                    (SELECT COUNT(*) FROM dbo.SurveyReports WHERE ResolvedAt IS NULL) AS OpenReports
             """);
@@ -56,7 +56,7 @@ public sealed class PlatformAdmin(Db db)
         var q = string.IsNullOrWhiteSpace(query) ? null : "%" + InputRules.EscapeLike(query.Trim().ToLowerInvariant()) + "%";
         return (await c.QueryAsync<AccountRow>("""
             SELECT TOP (50) a.AccountID, a.Email, a.DisplayName, CAST(CASE WHEN a.EmailVerifiedAt IS NULL THEN 0 ELSE 1 END AS BIT) AS Verified, a.IsDisabled,
-                   (SELECT COUNT(*) FROM dbo.Surveys s WHERE s.OwnerID = a.AccountID) AS Surveys, a.CreatedAt, a.LastLoginAt
+                   (SELECT COUNT(*) FROM dbo.Surveys s WHERE s.OwnerID = a.AccountID AND s.DeletedAt IS NULL) AS Surveys, a.CreatedAt, a.LastLoginAt
               FROM dbo.Accounts a
              WHERE @q IS NULL OR a.EmailNormalized LIKE @q ESCAPE '\'
              ORDER BY a.CreatedAt DESC
