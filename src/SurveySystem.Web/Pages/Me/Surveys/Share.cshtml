@@ -64,7 +64,7 @@ else
             </div>
             <div class="field">
                 <label for="CloseAt">@L["Share.CloseAt"] <span class="optional">@L["Field.Optional"]</span></label>
-                <input id="CloseAt" name="CloseAt" type="datetime-local" value="@(s.CloseAt?.ToString("yyyy-MM-ddTHH:mm"))" data-utc="@(s.CloseAt is null ? null : s.CloseAt.Value.ToString("yyyy-MM-ddTHH:mm") + "Z")" class="input-short" aria-describedby="close-hint" />
+                <input id="CloseAt" name="CloseAt" type="datetime-local" data-empty-text="@L["Field.ChooseDateTime"]" value="@(s.CloseAt?.ToString("yyyy-MM-ddTHH:mm"))" data-utc="@(s.CloseAt is null ? null : s.CloseAt.Value.ToString("yyyy-MM-ddTHH:mm") + "Z")" class="input-short" aria-describedby="close-hint" />
                 <input type="hidden" name="Offset" value="0" data-tz-offset />
                 <p class="hint" id="close-hint">@L["Share.CloseHint"]</p>
             </div>

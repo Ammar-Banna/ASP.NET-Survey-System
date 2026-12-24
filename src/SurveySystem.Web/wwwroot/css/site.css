@@ -454,7 +454,6 @@ html[dir="rtl"] .hold-fill { transform-origin: right; }
   .search-form, .search-box, .search-box input, .search-box input:focus, .search-box input:not(:placeholder-shown) { inline-size: 100%; }
   .bar-chart { block-size: 140px; }
   .summary-list div { grid-template-columns: 1fr; gap: 0; }
-  .form-progress { top: 112px; }
 }
 
 /* ---------- motion & accessibility preferences ---------- */
@@ -526,6 +525,15 @@ body.respond, body.live-wall { background: linear-gradient(180deg, var(--c-prima
 .choice-list { display: grid; gap: 8px; }
 .choice-check .choice-mark { border-radius: 6px; }
 .choice-check .choice-mark::after { border-radius: 2px; }
+.choice:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+/* An empty date box shows our own words: Android browsers draw their Arabic day/month/year hint with reversed letters. */
+.date-box { position: relative; display: block; inline-size: 100%; max-inline-size: 16rem; }
+/* The browser puts its calendar button on a side of its own choosing, so while empty it is an invisible sheet over the whole box. */
+.date-box.is-empty > input { position: relative; }
+.date-box.is-empty > input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; inline-size: auto; block-size: auto; opacity: 0; }
+.date-box.is-empty > input { color: transparent; -webkit-text-fill-color: transparent; }
+.date-box > .date-empty { display: none; position: absolute; inset-block: 0; inset-inline: 15px; align-items: center; justify-content: space-between; color: var(--c-muted); font-weight: 400; pointer-events: none; }
+.date-box.is-empty > .date-empty { display: flex; }
 .step-actions { display: flex; justify-content: space-between; gap: 12px; margin-block-start: 20px; }
 .step-actions [data-step-next] { margin-inline-start: auto; }
 .submit-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; margin-block: 8px 20px; }

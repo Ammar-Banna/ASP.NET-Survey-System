@@ -8,7 +8,8 @@
     var sections = def.Sections;
 }
 <form method="post" action="@Model.Action" class="respond-form" data-respond novalidate
-      data-msg-required="@L["Respond.Error.Required"]" data-msg-complete="@L["Respond.Error.CompleteAll"]"
+      data-msg-required="@L["Respond.Error.Required"]" data-msg-complete="@L["Respond.Error.CompleteAll"]" data-msg-picks="@L["Respond.Error.Picks"]"
+      data-msg-number="@L["Respond.Error.Number"]" data-msg-email="@L["Error.Email.Invalid"]"
       data-step-text="@L["Respond.StepOf"]" data-preview="@(Model.Preview ? "true" : "false")">
     @if (!Model.Preview) { @Html.AntiForgeryToken() }
     <input type="hidden" name="token" value="@Model.Token" />

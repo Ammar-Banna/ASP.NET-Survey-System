@@ -14,6 +14,26 @@
   addEventListener("offline", syncOnline);
   syncOnline();
 
+  // ---------- unfinished survey answers live only while that survey is open: any other page means the person left ----------
+  try {
+    Object.keys(sessionStorage).filter(k => k.startsWith("survey-draft:") && k !== "survey-draft:" + location.pathname).forEach(k => sessionStorage.removeItem(k));
+  } catch { /* storage blocked: nothing was kept */ }
+
+  // ---------- empty date boxes: our own words instead of the browser's hint ----------
+  $$("input[data-empty-text]").forEach(input => {
+    const box = document.createElement("span"), text = document.createElement("span");
+    box.className = "date-box"; text.className = "date-empty"; text.textContent = input.dataset.emptyText;
+    text.insertAdjacentHTML("beforeend", '<svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>');
+    text.setAttribute("aria-hidden", "true");
+    input.replaceWith(box); box.append(input, text);
+    // With a mouse and keyboard the date is typed into the browser's own day/month/year parts, so they must be visible.
+    const typing = matchMedia("(pointer: fine)").matches;
+    const sync = () => box.classList.toggle("is-empty", !input.value && !input.validity.badInput && !(typing && document.activeElement === input));
+    ["input", "change", "focus", "blur"].forEach(t => input.addEventListener(t, sync));
+    input.form?.addEventListener("reset", () => setTimeout(sync));
+    sync(); setTimeout(sync); // again once other scripts have filled in stored values
+  });
+
   // ---------- focus server-side notices (error summary / age gate) ----------
   const auto = $("[data-autofocus]");
   if (auto) auto.focus({ preventScroll: false });

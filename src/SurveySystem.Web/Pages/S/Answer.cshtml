@@ -5,7 +5,9 @@
     ViewData["Title"] = Model.Title;
     ViewData["NoIndex"] = true;
     ViewData["BodyClass"] = "respond accent-" + (Model.View?.Definition.Settings.Accent ?? "blue");
-    ViewData["OgDescription"] = Model.View is { } ogv ? ogv.T(ogv.Definition.Description) : null;
+    ViewData["OgDescription"] = Model.View is not { } ogv ? null
+        : ogv.T(ogv.Definition.Description) is { Length: > 0 } own ? own
+        : L["Share.PreviewText", ogv.Definition.AllQuestions.Count(q => q.Answerable), Model.Minutes];
 }
 <div class="respond-shell">
 @switch (Model.State)
