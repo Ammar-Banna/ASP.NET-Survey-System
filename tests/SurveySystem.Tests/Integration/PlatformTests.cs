@@ -37,7 +37,7 @@ public partial class PlatformTests(SqlServerFixture sql) : IntegrationBase(sql)
     private async Task<HttpResponseMessage> RegisterAsync(HttpClient client, string email, string password = Password)
     {
         var (_, af) = await Html.GetFormAsync(client, "/Account/Register");
-        return await client.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "Test Member"), ("Email", email), ("Password", password), ("AcceptTerms", "true")));
+        return await client.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "Test Member"), ("Email", email), ("Password", password), ("ConfirmPassword", password), ("AcceptTerms", "true")));
     }
 
     private async Task<HttpResponseMessage> VerifyAsync(HttpClient client, string token)
@@ -140,7 +140,7 @@ public partial class PlatformTests(SqlServerFixture sql) : IntegrationBase(sql)
         await anon.PostAsync("/Account/Forgot", Html.Form(("__RequestVerificationToken", af), ("Email", "reset@example.com")));
         var link = await MailLinkAsync("reset@example.com", "password-reset");
         var (_, af2) = await Html.GetFormAsync(anon, link);
-        var res = await anon.PostAsync("/Account/Reset", Html.Form(("__RequestVerificationToken", af2), ("Token", TokenOf(link)), ("Password", "Another-Long-Phrase-77")));
+        var res = await anon.PostAsync("/Account/Reset", Html.Form(("__RequestVerificationToken", af2), ("Token", TokenOf(link)), ("Password", "Another-Long-Phrase-77"), ("ConfirmPassword", "Another-Long-Phrase-77")));
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
 
         var me = await session.GetAsync("/Me");

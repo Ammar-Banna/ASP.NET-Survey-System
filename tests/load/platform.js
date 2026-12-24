@@ -59,7 +59,7 @@ function register(email, name) {
   const page = http.get(`${BASE}/Account/Register`, { tags: { name: "GET /Account/Register" } });
   return http.post(`${BASE}/Account/Register`, {
     __RequestVerificationToken: hidden(page.body || "", "__RequestVerificationToken"),
-    DisplayName: name, Email: email, Password: PASSWORD, AcceptTerms: "true",
+    DisplayName: name, Email: email, Password: PASSWORD, ConfirmPassword: PASSWORD, AcceptTerms: "true",
   }, { redirects: 0, tags: { name: "POST /Account/Register" } });
 }
 

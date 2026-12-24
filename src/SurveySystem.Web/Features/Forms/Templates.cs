@@ -18,7 +18,7 @@ public sealed class FormTemplate
 /// <summary>Built-in bilingual starting points (embedded Features/Forms/Templates/*.json).</summary>
 public sealed class Templates
 {
-    private static readonly string[] Order = ["skills", "event", "quiz", "nps", "retro"];
+    private static readonly string[] Order = ["showcase", "skills", "event", "quiz", "nps", "retro"];
 
     public IReadOnlyList<FormTemplate> All { get; }
 

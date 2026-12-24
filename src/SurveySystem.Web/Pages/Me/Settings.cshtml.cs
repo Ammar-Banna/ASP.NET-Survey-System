@@ -37,9 +37,9 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
         return RedirectToPage();
     }
 
-    public async Task<IActionResult> OnPostPasswordAsync(string? current, string? next, CancellationToken ct)
+    public async Task<IActionResult> OnPostPasswordAsync(string? current, string? next, string? confirm, CancellationToken ct)
     {
-        PasswordError = await accounts.ChangePasswordAsync(Id, current, next, ct);
+        PasswordError = next != confirm ? "Error.Password.Repeat" : await accounts.ChangePasswordAsync(Id, current, next, ct);
         await LoadAsync(ct);
         if (PasswordError is not null) { Response.StatusCode = 422; return Page(); }
         await MemberSignIn.SignInAsync(HttpContext, Account, remember: false); // new stamp: other sessions are signed out

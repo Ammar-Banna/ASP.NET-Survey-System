@@ -13,7 +13,7 @@ public partial class PlatformTests
         var client = App.Browser();
         var (_, af) = await Html.GetFormAsync(client, "/Account/Register");
         var res = await client.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af),
-            ("DisplayName", "No Terms"), ("Email", "noterms@example.com"), ("Password", Password)));
+            ("DisplayName", "No Terms"), ("Email", "noterms@example.com"), ("Password", Password), ("ConfirmPassword", Password)));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
         Assert.Contains("accept the terms", await res.Content.ReadAsStringAsync());

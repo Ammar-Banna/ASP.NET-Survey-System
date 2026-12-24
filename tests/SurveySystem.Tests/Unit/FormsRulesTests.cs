@@ -54,6 +54,18 @@ public class FormsRulesTests
     }
 
     [Fact]
+    public void The_platform_tour_shows_off_at_least_fifteen_question_types_with_branching_and_piping()
+    {
+        var tour = new Templates().Find("showcase")!;
+        var json = tour.Definition.GetRawText();
+        var form = FormDefinition.Parse(json);
+        var types = form.Sections.SelectMany(s => s.Questions).Select(q => q.Type).Distinct().Count();
+        Assert.True(types >= 15, $"only {types} types");
+        Assert.Contains("\"goto\"", json);
+        Assert.Contains("{{q:name}}", json);
+    }
+
+    [Fact]
     public void Branch_skips_a_required_section_and_drops_its_answers()
     {
         var def = Def();

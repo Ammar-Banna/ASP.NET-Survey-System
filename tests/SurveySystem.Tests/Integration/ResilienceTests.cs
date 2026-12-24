@@ -85,7 +85,7 @@ public class OutboxTests(SqlServerFixture sql) : IntegrationBase(sql)
         var visitor = App.Browser();
         var (_, af) = await Html.GetFormAsync(visitor, "/Account/Register");
         await visitor.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "New Member"),
-            ("Email", "member@example.com"), ("Password", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true")));
+            ("Email", "member@example.com"), ("Password", "Purple-Monkey-Dish-42"), ("ConfirmPassword", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true")));
 
         await RunWorker();   // cap 3/day in this class: only three of five go out today
         Assert.Contains(_sender.Sent, m => m.To == "member@example.com");

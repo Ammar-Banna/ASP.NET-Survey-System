@@ -8,6 +8,7 @@ public class ResetModel(AccountService accounts) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? Token { get; set; }
     [BindProperty] public string? Password { get; set; }
+    [BindProperty] public string? ConfirmPassword { get; set; }
     public bool TokenValid { get; private set; }
     public string? Error { get; private set; }
 
@@ -15,7 +16,7 @@ public class ResetModel(AccountService accounts) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        Error = await accounts.ResetPasswordAsync(Token, Password, ct);
+        Error = Password != ConfirmPassword ? "Error.Password.Repeat" : await accounts.ResetPasswordAsync(Token, Password, ct);
         if (Error is null)
         {
             TempData["Flash"] = "Flash.PasswordReset";
