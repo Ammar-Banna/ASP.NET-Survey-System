@@ -502,8 +502,8 @@
        "ar": "لو استطعت إضافة شيء واحد لهذه المنصة، فماذا سيكون؟"
       },
       "description": {
-       "en": "Paragraph answers become a word cloud on the results page.",
-       "ar": "الإجابات النصية تتحول إلى سحابة كلمات في صفحة النتائج."
+       "en": "Written answers never appear on the public results. Only a survey's owner sees them, with a word cloud.",
+       "ar": "الإجابات المكتوبة لا تظهر أبداً في النتائج العامة. يراها صاحب الاستبيان وحده، مع سحابة كلمات."
       },
       "required": false
      }
