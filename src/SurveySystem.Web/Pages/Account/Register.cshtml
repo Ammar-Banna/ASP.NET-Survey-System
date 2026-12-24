@@ -27,6 +27,7 @@
             <p class="field-error" id="Email-error" hidden="@(Model.Error("Email") is null)">@(Model.Error("Email") is { } e2 ? L[e2] : "")</p>
         </div>
         <partial name="_PasswordField" model="@(("Password", "Login.Password", "new-password", Model.Error("Password"), true))" />
+        <partial name="_PasswordField" model="@(("ConfirmPassword", "Account.ConfirmPassword", "new-password", Model.Error("ConfirmPassword"), false))" />
         @if (Model.Captcha)
         {
             <div class="field">

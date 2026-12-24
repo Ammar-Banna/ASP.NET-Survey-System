@@ -24,7 +24,8 @@
                 <label for="current">@L["Security.Current"]</label>
                 <input id="current" name="current" type="password" autocomplete="current-password" maxlength="128" required />
             </div>
-            <partial name="/Pages/Account/_PasswordField.cshtml" model="@(("next", "Security.New", "new-password", Model.PasswordError, true))" />
+            <partial name="/Pages/Account/_PasswordField.cshtml" model="@(("next", "Security.New", "new-password", Model.PasswordError == "Error.Password.Repeat" ? null : Model.PasswordError, true))" />
+            <partial name="/Pages/Account/_PasswordField.cshtml" model="@(("confirm", "Security.Confirm", "new-password", Model.PasswordError == "Error.Password.Repeat" ? Model.PasswordError : null, false))" />
             <div class="form-actions"><button type="submit" class="btn btn-primary" data-busy-text="@L["Login.Busy"]"><span class="btn-label">@L["Security.ChangePassword"]</span><span class="btn-progress" aria-hidden="true"></span></button></div>
         </form>
     </section>

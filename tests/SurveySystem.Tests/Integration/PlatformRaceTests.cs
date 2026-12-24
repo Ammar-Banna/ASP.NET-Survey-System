@@ -12,7 +12,7 @@ public partial class PlatformTests
         var clients = Enumerable.Range(0, 30).Select(_ => App.Browser()).ToArray();
         var forms = await Task.WhenAll(clients.Select(async c => (c, (await Html.GetFormAsync(c, "/Account/Register")).Token)));
         var results = await Task.WhenAll(forms.Select(f => f.c.PostAsync("/Account/Register", Html.Form(
-            ("__RequestVerificationToken", f.Token), ("DisplayName", "Race Runner"), ("Email", "race@example.com"), ("Password", Password), ("AcceptTerms", "true")))));
+            ("__RequestVerificationToken", f.Token), ("DisplayName", "Race Runner"), ("Email", "race@example.com"), ("Password", Password), ("ConfirmPassword", Password), ("AcceptTerms", "true")))));
 
         // Every caller sees the same answer, so the race reveals nothing about who won.
         Assert.All(results, r => Assert.Equal("/Account/CheckEmail", r.Headers.Location?.OriginalString));
@@ -44,7 +44,7 @@ public partial class PlatformTests
         var clients = Enumerable.Range(0, 10).Select(_ => App.Browser()).ToArray();
         var forms = await Task.WhenAll(clients.Select(async c => (c, (await Html.GetFormAsync(c, link)).Token)));
         var results = await Task.WhenAll(forms.Select((f, i) => f.c.PostAsync("/Account/Reset", Html.Form(
-            ("__RequestVerificationToken", f.Token), ("Token", TokenOf(link)), ("Password", $"Brand-New-Phrase-{i:00}x")))));
+            ("__RequestVerificationToken", f.Token), ("Token", TokenOf(link)), ("Password", $"Brand-New-Phrase-{i:00}x"), ("ConfirmPassword", $"Brand-New-Phrase-{i:00}x")))));
 
         Assert.Equal(1, results.Count(r => r.StatusCode == HttpStatusCode.Redirect));
     }

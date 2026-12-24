@@ -29,6 +29,7 @@ public sealed class AppFactory(string connectionString, IDictionary<string, stri
             ["Email:Provider"] = "Log",
             ["Bootstrap:AdminUserName"] = AdminUser,
             ["Bootstrap:AdminPassword"] = AdminPassword,
+            ["Showcase:Enabled"] = "false",
             ["Logging:LogLevel:Default"] = "Warning",
             // Results are read right after answering in many tests; the cache has its own test.
             ["Caching:ResultsTtlSeconds"] = "0",

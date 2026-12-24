@@ -22,7 +22,8 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 - Errors (level Error and above) are also written to `dbo.ErrorLog` through `ErrorLogSink` → `ErrorLogWorker`; the worker's own failures are logged as warnings so they cannot loop. Admin → Health shows them.
 - Admin alerts go through the outbox as `admin-alert` and count against the daily e-mail cap; they are capped at `Alerts:MaxPerDay`.
 - The outbox sends account mail (verify, reset) before survey confirmations; the daily cap still covers both. The compose stack lifts the cap because the load smokes queue hundreds of confirmations.
-- Sign-up requires `AcceptTerms=true`. Test helpers and `tests/load/platform.js` send it; any new sign-up helper must too.
+- Sign-up requires `AcceptTerms=true` and `ConfirmPassword` equal to `Password` (reset and settings ask twice too). Test helpers and `tests/load/platform.js` send both; any new sign-up helper must too.
+- `/demo` is the public platform tour: on start, `Showcase` creates the survey from `Templates/showcase.json` under a system owner (`showcase@survey-system.invalid`, no usable password), publishes it with public results, and republishes whenever the template changes. Edit the tour by editing the JSON. Off in tests (`Showcase:Enabled=false`) except `ShowcaseTests`. The legacy `/skills` survey still works but is no longer linked.
 - Turnstile runs only when both `Captcha:SiteKey` and `Captcha:SecretKey` are set; the widget's origin is added to the CSP on the sign-up page only.
 - CI's k6 smoke in the container job sometimes times out on SQL; re-running the failed job passes. Pre-existing, not caused by changes.
 - Kestrel limits in `Program.cs` do not apply under IIS in-process hosting; IIS limits do.

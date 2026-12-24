@@ -33,7 +33,7 @@ public class CaptchaTests(SqlServerFixture sql) : IntegrationBase(sql)
     {
         var client = App.Browser();
         var (_, af) = await Html.GetFormAsync(client, "/Account/Register");
-        var fields = new List<(string, string)> { ("__RequestVerificationToken", af), ("DisplayName", "Real Person"), ("Email", email), ("Password", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true") };
+        var fields = new List<(string, string)> { ("__RequestVerificationToken", af), ("DisplayName", "Real Person"), ("Email", email), ("Password", "Purple-Monkey-Dish-42"), ("ConfirmPassword", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true") };
         if (token is not null) fields.Add(("cf-turnstile-response", token));
         return await client.PostAsync("/Account/Register", Html.Form(fields.ToArray()));
     }
@@ -97,7 +97,7 @@ public class CaptchaOutageTests(SqlServerFixture sql) : IntegrationBase(sql)
         var client = App.Browser();
         var (_, af) = await Html.GetFormAsync(client, "/Account/Register");
         var res = await client.PostAsync("/Account/Register", Html.Form(("__RequestVerificationToken", af), ("DisplayName", "Real Person"),
-            ("Email", "p@example.com"), ("Password", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true"), ("cf-turnstile-response", "any")));
+            ("Email", "p@example.com"), ("Password", "Purple-Monkey-Dish-42"), ("ConfirmPassword", "Purple-Monkey-Dish-42"), ("AcceptTerms", "true"), ("cf-turnstile-response", "any")));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
         Assert.Contains("try again", await res.Content.ReadAsStringAsync());
         Assert.Equal(0, await App.ScalarAsync<int>("SELECT COUNT(*) FROM Accounts"));

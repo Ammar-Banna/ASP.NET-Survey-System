@@ -69,6 +69,7 @@ builder.Services.AddScoped<ResultsService>();
 builder.Services.AddScoped<PlatformAdmin>();
 builder.Services.AddScoped<OpsReport>();
 builder.Services.AddSingleton<Templates>();
+builder.Services.AddScoped<Showcase>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<StorageGuard>();
 builder.Services.AddSingleton<IEmailSender>(sp => config["Email:Provider"] switch
@@ -298,6 +299,7 @@ if (config.GetValue("Database:MigrateOnStartup", true))
     await app.Services.GetRequiredService<MigrationRunner>().MigrateAsync();
 await SharedKeyRing.EnsureAsync(app.Services, connectionString);
 await Cli.BootstrapAdminAsync(app);
+await Showcase.EnsureOnStartupAsync(app);
 
 app.Logger.LogInformation("Survey System {AppVersion} starting in {Environment}", AppVersion.Value, app.Environment.EnvironmentName);
 
@@ -369,6 +371,8 @@ app.MapPost("/Account/Logout", async (HttpContext ctx) =>
 }).RequireAuthorization(Kinds.MemberPolicy);
 
 app.MapFormsEndpoints();
+app.MapGet("/demo", async (Showcase showcase, CancellationToken ct) =>
+    await showcase.PublicIdAsync(ct) is { } id ? Results.Redirect($"/s/{id}") : Results.NotFound());
 
 app.MapGet("/Admin/Export", async (HttpContext ctx, ResponsesRepository repo, AuditLog audit) =>
 {

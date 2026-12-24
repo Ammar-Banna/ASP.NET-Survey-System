@@ -31,6 +31,7 @@ test.describe("member", () => {
     await page.locator("#DisplayName").fill("Axe Member");
     await page.locator("#Email").fill(email);
     await page.locator('input[name="Password"]').fill(PASSWORD);
+    await page.locator('input[name="ConfirmPassword"]').fill(PASSWORD);
     await page.locator("#AcceptTerms").check();
     await page.locator('form:has(#Email) button[type="submit"]').click();
     await expect(page).toHaveURL(/Account\/(CheckEmail|Registered|Login)|Me/);

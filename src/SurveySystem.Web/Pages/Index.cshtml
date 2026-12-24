@@ -18,7 +18,7 @@
         else
         {
             <a class="btn btn-primary btn-lg" href="/Account/Register"><partial name="_Icon" model="@("sparkle")" /><span>@L["Home.Cta"]</span></a>
-            <a class="btn btn-ghost btn-lg" href="/Account/Login">@L["Nav.SignIn"]</a>
+            <a class="btn btn-secondary btn-lg" href="/demo"><partial name="_Icon" model="@("play")" /><span>@L["Home.Demo"]</span></a>
         }
     </div>
     <p class="small muted">@L["Home.NoLogin"]</p>
@@ -35,5 +35,5 @@
 
 <section class="card split-row">
     <div><h2>@L["Home.Try.Title"]</h2><p class="muted">@L["Home.Try.Body"]</p></div>
-    <a class="btn btn-secondary" href="/skills">@L["Home.Try.Cta"]</a>
+    <a class="btn btn-primary" href="/demo">@L["Home.Try.Cta"]</a>
 </section>

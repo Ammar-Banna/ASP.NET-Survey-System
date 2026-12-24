@@ -24,14 +24,13 @@
 <body class="@(ViewData["BodyClass"] ?? "")">
     <partial name="_IconSprite" />
     <a class="skip-link" href="#main">@L["Nav.Skip"]</a>
-    <header class="site-header">
+    <header class="site-header@(isMember || isAdmin ? " has-account" : "")">
         <div class="wrap header-inner">
             <a class="brand" href="/">
                 <partial name="_Icon" model="@("logo")" />
-                <span>@L["App.Name"]</span>
+                <span class="brand-name">@L["App.Name"]</span>
             </a>
             <nav class="site-nav" aria-label="@L["Nav.Label"]">
-                <a href="/" aria-current="@Current("/")">@L["Nav.Home"]</a>
                 @if (isMember)
                 {
                     <a href="/Me" aria-current="@Current("/Me")">@L["Nav.MySurveys"]</a>
@@ -60,7 +59,7 @@
                 <input type="hidden" name="returnUrl" value="@returnUrl" />
                 <button type="submit" class="btn btn-ghost btn-sm" lang="@other">
                     <partial name="_Icon" model="@("globe")" />
-                    <span>@(other == "ar" ? "العربية" : "English")</span>
+                    <span class="lang-label">@(other == "ar" ? "العربية" : "English")</span>
                 </button>
             </form>
         </div>
@@ -78,7 +77,7 @@
     <footer class="site-footer">
         <div class="wrap footer-inner">
             <p>© @DateTime.UtcNow.Year @L["App.Name"]</p>
-            <p><a href="/Privacy">@L["Nav.Privacy"]</a> · <a href="/Terms">@L["Nav.Terms"]</a> · <a href="/About">@L["Nav.About"]</a> · <a href="/skills">@L["Nav.Survey"]</a> · <a href="/Admin">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a></p>
+            <p><a href="/Privacy">@L["Nav.Privacy"]</a> · <a href="/Terms">@L["Nav.Terms"]</a> · <a href="/About">@L["Nav.About"]</a> · <a href="/demo">@L["Nav.Demo"]</a> · <a href="/Admin">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a></p>
         </div>
     </footer>
     <script src="~/js/site.js" asp-append-version="true" defer></script>

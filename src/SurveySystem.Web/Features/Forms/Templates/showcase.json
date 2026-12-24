@@ -1,0 +1,514 @@
+{
+ "id": "showcase",
+ "icon": "sparkle",
+ "name": {
+  "en": "Platform tour",
+  "ar": "جولة في المنصة"
+ },
+ "summary": {
+  "en": "Every question type, branching and piping in one friendly survey.",
+  "ar": "كل أنواع الأسئلة مع التفرّع والاقتباس في استبيان واحد لطيف."
+ },
+ "definition": {
+  "v": 1,
+  "primary": "en",
+  "languages": [
+   "en",
+   "ar"
+  ],
+  "title": {
+   "en": "A tour of Survey System",
+   "ar": "جولة في نظام الاستبيان"
+  },
+  "description": {
+   "en": "Fifteen kinds of question in a few minutes. Each one shows off a different feature, and when you finish you can watch everyone's answers live.",
+   "ar": "خمسة عشر نوعاً من الأسئلة في دقائق قليلة. كل سؤال يعرض ميزة مختلفة، وبعد الانتهاء تستطيع متابعة إجابات الجميع مباشرة."
+  },
+  "settings": {
+   "quiz": false,
+   "dedup": "browser",
+   "showProgress": true,
+   "accent": "violet",
+   "thankYou": {
+    "en": "Open the live results to see how everyone answered, then build your own survey in a minute.",
+    "ar": "افتح النتائج المباشرة لترى كيف أجاب الجميع، ثم أنشئ استبيانك الخاص في دقيقة."
+   }
+  },
+  "sections": [
+   {
+    "key": "s1",
+    "title": {
+     "en": "Warm-up",
+     "ar": "بداية خفيفة"
+    },
+    "questions": [
+     {
+      "key": "name",
+      "type": "short_text",
+      "title": {
+       "en": "What should we call you? A first name or a nickname is fine.",
+       "ar": "بماذا نناديك؟ يكفي اسمك الأول أو لقب."
+      },
+      "description": {
+       "en": "Short text. Your answer appears again later: that is called piping.",
+       "ar": "نص قصير. ستظهر إجابتك لاحقاً داخل سؤال آخر."
+      },
+      "required": true
+     },
+     {
+      "key": "mood",
+      "type": "emoji",
+      "title": {
+       "en": "How is your day going?",
+       "ar": "كيف يمضي يومك؟"
+      },
+      "required": true
+     },
+     {
+      "key": "before",
+      "type": "single",
+      "title": {
+       "en": "Have you ever built an online survey?",
+       "ar": "هل سبق أن أنشأت استبياناً إلكترونياً؟"
+      },
+      "description": {
+       "en": "Branching: your answer decides which section comes next.",
+       "ar": "التفرّع: إجابتك تحدد القسم التالي."
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Yes, many times",
+         "ar": "نعم، مرات كثيرة"
+        },
+        "goto": "s3"
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Once or twice",
+         "ar": "مرة أو مرتين"
+        },
+        "goto": "s3"
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Never",
+         "ar": "أبداً"
+        },
+        "goto": "s2"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "s2",
+    "title": {
+     "en": "New to surveys? Welcome!",
+     "ar": "جديد على الاستبيانات؟ أهلاً بك!"
+    },
+    "next": "s3",
+    "questions": [
+     {
+      "key": "intro",
+      "type": "statement",
+      "title": {
+       "en": "You only see this page because you answered “Never”.",
+       "ar": "تظهر لك هذه الصفحة لأنك اخترت «أبداً»."
+      },
+      "description": {
+       "en": "Anyone who has built surveys before skipped straight to the next section. You can send people to different sections like this in your own surveys.",
+       "ar": "من سبق له إنشاء استبيانات انتقل مباشرة إلى القسم التالي. تستطيع توجيه المجيبين بهذه الطريقة في استبياناتك أيضاً."
+      }
+     },
+     {
+      "key": "goal",
+      "type": "dropdown",
+      "title": {
+       "en": "What would you use a survey for first?",
+       "ar": "لأي غرض ستستخدم الاستبيان أولاً؟"
+      },
+      "required": false,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Feedback after an event",
+         "ar": "آراء الحضور بعد فعالية"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "A classroom quiz",
+         "ar": "اختبار في الفصل"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Research for a project",
+         "ar": "بحث لمشروع"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Choosing a date or a venue",
+         "ar": "اختيار موعد أو مكان"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "Customer satisfaction",
+         "ar": "رضا العملاء"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "s3",
+    "title": {
+     "en": "Tastes and habits",
+     "ar": "أذواق وعادات"
+    },
+    "questions": [
+     {
+      "key": "drink",
+      "type": "duel",
+      "title": {
+       "en": "Head to head: which do you pick?",
+       "ar": "مواجهة: أيهما تختار؟"
+      },
+      "description": {
+       "en": "This-or-that duel: choose the winner of each pair.",
+       "ar": "مواجهة «هذا أم ذاك»: اختر الفائز في كل زوج."
+      },
+      "required": true,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Arabic coffee",
+         "ar": "قهوة عربية"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Tea",
+         "ar": "شاي"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Karak",
+         "ar": "كرك"
+        }
+       }
+      ]
+     },
+     {
+      "key": "priorities",
+      "type": "ranking",
+      "title": {
+       "en": "Rank what matters most in a survey tool",
+       "ar": "رتّب ما يهمك أكثر في أداة الاستبيانات"
+      },
+      "description": {
+       "en": "Drag to rank, or use the arrow buttons.",
+       "ar": "اسحب للترتيب، أو استخدم أزرار الأسهم."
+      },
+      "required": false,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Easy to answer on a phone",
+         "ar": "سهولة الإجابة من الجوال"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Clear, live results",
+         "ar": "نتائج واضحة ومباشرة"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Privacy of answers",
+         "ar": "خصوصية الإجابات"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Arabic and English",
+         "ar": "العربية والإنجليزية"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "Looks good",
+         "ar": "تصميم جميل"
+        }
+       }
+      ]
+     },
+     {
+      "key": "monthly",
+      "type": "slider",
+      "title": {
+       "en": "How many surveys do you answer in a typical month?",
+       "ar": "كم استبياناً تجيب عنه في الشهر عادة؟"
+      },
+      "required": false,
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "minLabel": {
+       "en": "None",
+       "ar": "لا شيء"
+      },
+      "maxLabel": {
+       "en": "30 or more",
+       "ar": "30 أو أكثر"
+      }
+     },
+     {
+      "key": "features",
+      "type": "multi",
+      "title": {
+       "en": "Which features would you use? Pick up to three.",
+       "ar": "أي الميزات ستستخدم؟ اختر حتى ثلاث."
+      },
+      "required": false,
+      "maxPicks": 3,
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Branching",
+         "ar": "التفرّع"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Quiz mode with scores",
+         "ar": "وضع الاختبار مع الدرجات"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Live results wall",
+         "ar": "شاشة النتائج الحية"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "QR code sharing",
+         "ar": "المشاركة برمز QR"
+        }
+       },
+       {
+        "key": "o5",
+        "label": {
+         "en": "CSV export",
+         "ar": "التصدير إلى CSV"
+        }
+       },
+       {
+        "key": "o6",
+        "label": {
+         "en": "Bilingual surveys",
+         "ar": "استبيانات بلغتين"
+        }
+       }
+      ]
+     },
+     {
+      "key": "lastsurvey",
+      "type": "date",
+      "title": {
+       "en": "When did you last answer a survey?",
+       "ar": "متى أجبت عن آخر استبيان؟"
+      },
+      "required": false
+     }
+    ]
+   },
+   {
+    "key": "s4",
+    "title": {
+     "en": "Rate the experience",
+     "ar": "قيّم التجربة"
+    },
+    "questions": [
+     {
+      "key": "parts",
+      "type": "matrix",
+      "title": {
+       "en": "How does this survey feel so far?",
+       "ar": "ما انطباعك عن هذا الاستبيان حتى الآن؟"
+      },
+      "required": false,
+      "rows": [
+       {
+        "key": "r1",
+        "label": {
+         "en": "Look and feel",
+         "ar": "الشكل والمظهر"
+        }
+       },
+       {
+        "key": "r2",
+        "label": {
+         "en": "Speed",
+         "ar": "السرعة"
+        }
+       },
+       {
+        "key": "r3",
+        "label": {
+         "en": "Ease of answering",
+         "ar": "سهولة الإجابة"
+        }
+       },
+       {
+        "key": "r4",
+        "label": {
+         "en": "Arabic support",
+         "ar": "دعم العربية"
+        }
+       }
+      ],
+      "options": [
+       {
+        "key": "o1",
+        "label": {
+         "en": "Poor",
+         "ar": "ضعيف"
+        }
+       },
+       {
+        "key": "o2",
+        "label": {
+         "en": "Okay",
+         "ar": "مقبول"
+        }
+       },
+       {
+        "key": "o3",
+        "label": {
+         "en": "Good",
+         "ar": "جيد"
+        }
+       },
+       {
+        "key": "o4",
+        "label": {
+         "en": "Great",
+         "ar": "ممتاز"
+        }
+       }
+      ]
+     },
+     {
+      "key": "easy",
+      "type": "scale",
+      "title": {
+       "en": "How easy is it to answer on your device?",
+       "ar": "ما مدى سهولة الإجابة من جهازك؟"
+      },
+      "required": false,
+      "min": 1,
+      "max": 7,
+      "minLabel": {
+       "en": "Hard",
+       "ar": "صعبة"
+      },
+      "maxLabel": {
+       "en": "Effortless",
+       "ar": "سهلة جداً"
+      }
+     },
+     {
+      "key": "stars",
+      "type": "rating",
+      "title": {
+       "en": "Give the platform a star rating",
+       "ar": "قيّم المنصة بالنجوم"
+      },
+      "required": true,
+      "max": 5
+     },
+     {
+      "key": "recommend",
+      "type": "nps",
+      "title": {
+       "en": "How likely are you to recommend Survey System to a friend?",
+       "ar": "ما احتمال أن توصي بنظام الاستبيان لصديق؟"
+      },
+      "required": true,
+      "minLabel": {
+       "en": "Not at all",
+       "ar": "مستبعد جداً"
+      },
+      "maxLabel": {
+       "en": "Extremely likely",
+       "ar": "محتمل جداً"
+      }
+     }
+    ]
+   },
+   {
+    "key": "s5",
+    "title": {
+     "en": "Last stop",
+     "ar": "المحطة الأخيرة"
+    },
+    "questions": [
+     {
+      "key": "thanks",
+      "type": "statement",
+      "title": {
+       "en": "Almost done, {{q:name}}!",
+       "ar": "أوشكنا على الانتهاء يا {{q:name}}!"
+      },
+      "description": {
+       "en": "Your name was piped in from the first question: earlier answers can appear inside later questions.",
+       "ar": "اسمك جاء من السؤال الأول: يمكن للإجابات السابقة أن تظهر داخل الأسئلة اللاحقة."
+      }
+     },
+     {
+      "key": "improve",
+      "type": "long_text",
+      "title": {
+       "en": "If you could add one thing to this platform, what would it be?",
+       "ar": "لو استطعت إضافة شيء واحد لهذه المنصة، فماذا سيكون؟"
+      },
+      "description": {
+       "en": "Paragraph answers become a word cloud on the results page.",
+       "ar": "الإجابات النصية تتحول إلى سحابة كلمات في صفحة النتائج."
+      },
+      "required": false
+     }
+    ]
+   }
+  ]
+ }
+}

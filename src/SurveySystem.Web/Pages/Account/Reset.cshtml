@@ -14,7 +14,8 @@
         <p class="muted">@L["Account.Reset.Lead"]</p>
         <form method="post" class="stack" data-busy-form>
             <input type="hidden" name="Token" value="@Model.Token" />
-            <partial name="_PasswordField" model="@(("Password", "Account.NewPassword", "new-password", Model.Error, true))" />
+            <partial name="_PasswordField" model="@(("Password", "Account.NewPassword", "new-password", Model.Error == "Error.Password.Repeat" ? null : Model.Error, true))" />
+            <partial name="_PasswordField" model="@(("ConfirmPassword", "Account.ConfirmPassword", "new-password", Model.Error == "Error.Password.Repeat" ? Model.Error : null, false))" />
             <button type="submit" class="btn btn-primary btn-lg btn-block" data-busy-text="@L["Login.Busy"]"><span class="btn-label">@L["Account.Reset.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
         </form>
     }

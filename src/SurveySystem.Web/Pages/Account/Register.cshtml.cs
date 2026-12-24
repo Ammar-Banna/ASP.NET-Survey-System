@@ -13,6 +13,7 @@ public class RegisterModel(AccountService accounts, IOptions<PlatformOptions> pl
     [BindProperty] public string? DisplayName { get; set; }
     [BindProperty] public string? Email { get; set; }
     [BindProperty] public string? Password { get; set; }
+    [BindProperty] public string? ConfirmPassword { get; set; }
     [BindProperty] public string? Website { get; set; }
     /// <summary>"I am 13 or older and accept the terms."</summary>
     [BindProperty] public bool AcceptTerms { get; set; }
@@ -39,16 +40,18 @@ public class RegisterModel(AccountService accounts, IOptions<PlatformOptions> pl
         if (!await captcha.VerifyAsync(Request.Form[TurnstileVerifier.FormField], HttpContext.Connection.RemoteIpAddress?.ToString(), ct))
         {
             Errors = new() { ["Captcha"] = "Error.Captcha" };
-            Password = null;
+            Password = ConfirmPassword = null;
             Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
             return Page();
         }
-        var errors = await accounts.RegisterAsync(Email, DisplayName, Password, Loc.CurrentCulture,
+        // Checked before anything is stored: a typo here would lock the person out of an account they just made.
+        var errors = Password != ConfirmPassword ? new Dictionary<string, string> { ["ConfirmPassword"] = "Error.Password.Repeat" }
+            : await accounts.RegisterAsync(Email, DisplayName, Password, Loc.CurrentCulture,
             AcceptTerms ? platform.Value.TermsVersion : null, ct);
         if (errors is not null)
         {
             Errors = errors;
-            Password = null;
+            Password = ConfirmPassword = null;
             Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
             return Page();
         }

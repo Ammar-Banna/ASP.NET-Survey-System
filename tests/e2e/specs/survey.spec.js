@@ -45,7 +45,7 @@ test.describe("public survey", () => {
     await expect(page.locator("h1")).toContainText(/[\u0600-\u06FF]/);
     await expectNoHorizontalOverflow(page, "Arabic survey form");
     await expectAccessible(page, "Arabic survey form");
-    for (const path of ["/", "/About", "/Privacy", "/Terms", "/Account/Register", "/Account/Login"]) {
+    for (const path of ["/", "/demo", "/About", "/Privacy", "/Terms", "/Account/Register", "/Account/Login"]) {
       await page.goto(path);
       await expectNoHorizontalOverflow(page, `Arabic ${path}`);
       await expectAccessible(page, `Arabic ${path}`);
@@ -82,7 +82,7 @@ test.describe("public survey", () => {
   });
 
   test("static pages, 404 and security headers", async ({ page, request }) => {
-    for (const path of ["/", "/About", "/Privacy", "/Terms", "/Account/Register", "/Account/Login"]) {
+    for (const path of ["/", "/demo", "/About", "/Privacy", "/Terms", "/Account/Register", "/Account/Login"]) {
       await page.goto(path);
       await expectAccessible(page, path);
       await expectNoHorizontalOverflow(page, path);
