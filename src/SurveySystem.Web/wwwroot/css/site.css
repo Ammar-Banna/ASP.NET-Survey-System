@@ -713,7 +713,9 @@ html[dir="rtl"] .hbar-fill { transform-origin: right; }
 .live-join p { margin: 0; }
 .live-join > div { min-inline-size: 0; }
 .live-url { font-size: 1.25rem; font-weight: 600; color: var(--c-text); overflow-wrap: anywhere; }
-.live-dot { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--c-danger); margin-inline-end: 8px; animation: pulse 1.6s ease-in-out infinite; }
+.live-dot { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--c-danger); margin-inline-end: 8px; }
+.live-dot.is-new { animation: pulse 900ms ease-in-out; }  /* one blink when new answers arrive, still otherwise */
+.is-updating .hbar-fill, .is-updating .vbar { animation: none; transition: inline-size 600ms var(--ease-out), block-size 600ms var(--ease-out); }
 @keyframes pulse { 50% { opacity: .35; } }
 .live-count { font-size: 1.1rem; }
 .live-count strong { font-size: 2.5rem; margin-inline-end: 6px; }
