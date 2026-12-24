@@ -126,4 +126,52 @@ test.describe("answering a survey", () => {
     await expectNoHorizontalOverflow(page, "date question");
     await expectAccessible(page, "date question");
   });
+
+  test("the live results stay still until an answer arrives, then only the changed parts move", async ({ page, browser }) => {
+    test.setTimeout(60_000);
+    const fragment = () => page.waitForResponse((r) => r.url().includes("handler=Fragment"));
+    const settle = () => page.waitForTimeout(300);
+    await page.goto("/demo");
+    const id = new URL(page.url()).pathname;
+    await page.goto(id + "/live");
+    await fragment();
+    await settle();
+    await page.evaluate(() => {
+      window.moves = 0;
+      window.entrances = 0;
+      const wall = document.querySelector("[data-live]");
+      wall.querySelector(".results-grid > *").marked = true;
+      new MutationObserver((l) => { window.moves += l.length; }).observe(wall, { childList: true, subtree: true, attributes: true, characterData: true });
+      wall.addEventListener("animationstart", () => { window.entrances++; });
+    });
+    await fragment();
+    await settle();
+    expect(await page.evaluate(() => window.moves + window.entrances)).toBe(0);
+
+    const count = page.locator(".live-count strong");
+    const before = Number(await count.textContent());
+    const other = await browser.newContext({ baseURL: new URL(page.url()).origin, reducedMotion: "reduce" }) /* no smooth scrolling under the clicks */;
+    const visitor = await other.newPage();
+    await visitor.goto(id);
+    await visitor.locator('input[name="a.name"]').fill("Live");
+    await pick(visitor, "a.mood", "5");
+    await pick(visitor, "a.before", "o1");
+    await next(visitor);
+    for (let i = 0; i < 3; i++) { await visitor.locator('[data-q="drink"] [data-duel]:visible label').first().click(); await visitor.waitForTimeout(260); }
+    await next(visitor);
+    // Clicked inside the page: the real inputs are 1px and partly in a sideways-scrolling table.
+    await visitor.evaluate(() => {
+      document.querySelectorAll('[data-q="parts"] tbody tr').forEach((tr) => tr.querySelector("input:last-of-type").click());
+      for (const q of ["easy", "stars", "recommend"]) document.querySelector(`input[name="a.${q}"][value="5"]`).click();
+    });
+    await next(visitor);
+    await visitor.locator('.submit-row button[type="submit"]').click();
+    await expect(visitor).toHaveURL(/done/);
+    await other.close();
+
+    await expect(count).toHaveText(String(before + 1), { timeout: 20_000 });
+    const after = await page.evaluate(() => ({ entrances: window.entrances, kept: document.querySelector(".results-grid > *").marked === true }));
+    expect(after.kept).toBe(true); // the same card, not a rebuilt one
+    expect(after.entrances).toBe(0); // no chart entrance replayed
+  });
 });
