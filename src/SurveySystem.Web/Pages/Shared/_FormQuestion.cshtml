@@ -48,10 +48,10 @@
             <input id="@id" name="@field" type="email" value="@v.Value(field)" maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" />
             break;
         case QuestionTypes.Number:
-            <input id="@id" name="@field" type="text" inputmode="decimal" value="@v.Value(field)" maxlength="20" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" class="input-short" />
+            <input id="@id" name="@field" type="text" inputmode="decimal" data-min="@(q.Min is { } mn ? Num(mn) : null)" data-max="@(q.Max is { } mx ? Num(mx) : null)" value="@v.Value(field)" maxlength="20" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" class="input-short" />
             break;
         case QuestionTypes.Date:
-            <input id="@id" name="@field" type="date" value="@v.Value(field)" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" class="input-short" />
+            <input id="@id" name="@field" type="date" data-empty-text="@L["Field.ChooseDate"]" value="@v.Value(field)" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" class="input-short" />
             break;
         case QuestionTypes.Dropdown:
             <select id="@id" name="@field" aria-required="@req" aria-invalid="@invalid" aria-describedby="@describedBy" data-branch>
@@ -71,7 +71,7 @@
             </div>
             break;
         case QuestionTypes.Multi:
-            <div class="choice-list" role="group" aria-labelledby="@id-title" aria-describedby="@describedBy">
+            <div class="choice-list" role="group" aria-labelledby="@id-title" aria-describedby="@describedBy@(q.MinPicks is > 0 || q.MaxPicks is not null ? $" {id}-picks" : "")" data-min-picks="@q.MinPicks" data-max-picks="@q.MaxPicks">
                 @foreach (var o in q.Options)
                 {
                     <label class="choice choice-check"><input type="checkbox" name="@field" value="@o.Key" checked="@v.Has(field, o.Key)" /><span class="choice-mark" aria-hidden="true"></span><span dir="auto">@v.T(o.Label)</span></label>
@@ -79,7 +79,7 @@
             </div>
             @if (q.MinPicks is > 0 || q.MaxPicks is not null)
             {
-                <p class="hint">@(q.MinPicks is > 0 && q.MaxPicks is not null ? L["Respond.PickBetween", q.MinPicks, q.MaxPicks] : q.MaxPicks is not null ? L["Respond.PickUpTo", q.MaxPicks] : L["Respond.PickAtLeast", q.MinPicks!])</p>
+                <p class="hint" id="@id-picks" aria-live="polite" data-full="@(q.MaxPicks is not null ? L["Respond.PicksFull", q.MaxPicks] : null)">@(q.MinPicks is > 0 && q.MaxPicks is not null ? L["Respond.PickBetween", q.MinPicks, q.MaxPicks] : q.MaxPicks is not null ? L["Respond.PickUpTo", q.MaxPicks] : L["Respond.PickAtLeast", q.MinPicks!])</p>
             }
             break;
         case QuestionTypes.Scale:

@@ -1,3 +1,5 @@
+@inject Microsoft.Extensions.Options.IOptions<SurveySystem.Web.Infrastructure.SurveyOptions> Survey
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersions
 @{
     var culture = Loc.CurrentCulture;
     var other = culture == "ar" ? "en" : "ar";
@@ -5,6 +7,11 @@
     var isAdmin = SurveySystem.Web.Features.Admin.Kinds.IsAdmin(User);
     var isMember = SurveySystem.Web.Features.Admin.Kinds.IsMember(User);
     var path = Context.Request.Path.Value ?? "/";
+    // Link previews (WhatsApp, X, Slack...) need absolute addresses; the version makes them fetch a changed picture.
+    var baseUrl = Survey.Value.PublicBaseUrl.TrimEnd('/');
+    var description = ViewData["OgDescription"] as string is { Length: > 0 } od ? od : L["App.Description"];
+    var previewTitle = ViewData["Title"] as string ?? L["App.Name"];
+    var picture = baseUrl + FileVersions.AddFileVersionToPath(Context.Request.PathBase, path.StartsWith("/s/", StringComparison.OrdinalIgnoreCase) ? "/img/share-survey.jpg" : "/img/share-home.jpg");
     string Current(string p) => (p == "/" ? path is "/" or "/Index" : path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? "page" : "false";
 }
 <!DOCTYPE html>
@@ -13,7 +20,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@(ViewData["Title"] is string t ? t + " · " : "")@L["App.Name"]</title>
-    <meta name="description" content="@L["App.Description"]" />
+    <meta name="description" content="@description" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="@L["App.Name"]" />
+    <meta property="og:title" content="@previewTitle" />
+    <meta property="og:description" content="@description" />
+    <meta property="og:url" content="@(baseUrl + path)" />
+    <meta property="og:image" content="@picture" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#284b9e" />
     @if (ViewData["NoIndex"] is true) { <meta name="robots" content="noindex, nofollow" /> }
     @if (culture == "ar") { <link rel="preload" href="~/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin /> }

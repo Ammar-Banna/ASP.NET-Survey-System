@@ -10,8 +10,44 @@
   const sections = $$("[data-section]", form);
   const hasServerErrors = !!$(".notice-danger", form);
   const preview = form.dataset.preview === "true";
+  let stepping = sections.length > 1 && !hasServerErrors;
+  const history = [0];
   const fieldName = (q, part) => "a." + q + (part !== undefined ? "." + part : "");
   const tpl = (s, ...a) => a.reduce((acc, v, i) => acc.replace("{" + i + "}", v), s || "");
+
+  // ---------- unfinished answers survive a refresh and a language switch, and nothing else ----------
+  // Kept in this tab only. site.js drops them on any other page; opening the survey afresh drops them here.
+  const draftKey = "survey-draft:" + location.pathname;
+  const session = {
+    get() { try { return JSON.parse(sessionStorage.getItem(draftKey)); } catch { return null; } },
+    set(v) { try { sessionStorage.setItem(draftKey, JSON.stringify(v)); } catch { /* storage blocked: go on without */ } },
+    drop() { try { sessionStorage.removeItem(draftKey); } catch { /* same */ } },
+  };
+  const isAnswer = el => el.name && (el.name.startsWith("a.") || el.name === "respondent_email");
+  const draft = preview ? null : session.get();
+  const switchedLanguage = !!draft?.anchor;
+  const reloaded = performance.getEntriesByType("navigation")[0]?.type === "reload" || document.wasDiscarded === true;
+  const resuming = !!draft && !hasServerErrors && (switchedLanguage || reloaded);
+  if (!preview && !resuming && !hasServerErrors) session.drop();
+  if (resuming) {
+    Array.from(form.elements).filter(isAnswer).forEach(el => {
+      const kept = draft.answers[el.name] || [];
+      if (el.type === "radio" || el.type === "checkbox") el.checked = kept.includes(el.value);
+      else el.value = kept[0] ?? "";
+      if (el.type === "date") el.dispatchEvent(new Event("input"));
+    });
+    // The same submission key, so sending again after a lost connection still counts once.
+    form.elements.token.value = draft.token;
+    form.elements.started.value = draft.started;
+  }
+  function save(anchor) {
+    if (preview) return;
+    const answers = {};
+    Array.from(form.elements).filter(isAnswer).forEach(el => {
+      if ((el.type === "radio" || el.type === "checkbox") ? el.checked : el.value !== "") (answers[el.name] ||= []).push(el.value);
+    });
+    session.set({ answers, steps: stepping ? history : draft?.steps, token: form.elements.token.value, started: form.elements.started.value, anchor });
+  }
 
   // ---------- answers ----------
   const questionEl = key => form.querySelector(`[data-q="${CSS.escape(key)}"]`);
@@ -43,14 +79,33 @@
   const pipes = $$("[data-pipe]", form);
   const syncPipes = () => pipes.forEach(p => { p.textContent = display(p.dataset.pipe) || "…"; });
 
-  // ---------- required check for one question ----------
+  // ---------- checks for one question ----------
+  // Same digits and decimal mark the server accepts.
+  const toNumber = v => {
+    const s = v.trim().replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6F0).replace("٫", ".");
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+  };
+  // What the server would refuse is said on the spot, not after the last section. Returns the message, or "".
+  function problem(q) {
+    if (!answered(q)) return q.dataset.required !== "true" ? "" : ["matrix", "ranking", "duel"].includes(q.dataset.type) ? form.dataset.msgComplete : form.dataset.msgRequired;
+    if (q.dataset.type === "multi") {
+      const n = $$("input:checked", q).length, { minPicks, maxPicks } = $(".choice-list", q).dataset;
+      return (minPicks && n < Number(minPicks)) || (maxPicks && n > Number(maxPicks)) ? form.dataset.msgPicks : "";
+    }
+    if (q.dataset.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($("input", q).value.trim()) ? "" : form.dataset.msgEmail;
+    if (q.dataset.type === "number" || q.dataset.type === "slider") {
+      const input = $("input[name]", q), { min, max, step } = (input.closest("[data-slider]") || input).dataset;
+      const n = toNumber(input.value), off = step ? (n - Number(min)) / Number(step) : 0;
+      return Number.isNaN(n) || (min && n < Number(min)) || (max && n > Number(max)) || Math.abs(off - Math.round(off)) > 1e-6 ? form.dataset.msgNumber : "";
+    }
+    return "";
+  }
   function validate(q, show = true) {
-    if (q.dataset.required !== "true") return true;
-    const ok = answered(q);
+    const message = problem(q), ok = !message;
     const err = $(".field-error", q);
     if (show && err) {
       err.hidden = ok;
-      if (!ok) err.textContent = ["matrix", "ranking", "duel"].includes(q.dataset.type) ? form.dataset.msgComplete : form.dataset.msgRequired;
+      if (!ok) err.textContent = message;
       q.setAttribute("aria-invalid", ok ? "false" : "true");
     }
     return ok;
@@ -60,11 +115,27 @@
     if (q && q.getAttribute("aria-invalid") === "true") validate(q);
     syncPipes();
     if (stepping) refreshStep();
+    save();
   });
   form.addEventListener("input", e => {
     const q = e.target.closest("[data-q]");
     if (q && q.getAttribute("aria-invalid") === "true" && answered(q)) validate(q);
     if (pipes.length) syncPipes();
+    save();
+  });
+
+  // ---------- "pick up to N": at the limit the other boxes lock until one is unchecked ----------
+  $$("[data-max-picks]", form).forEach(list => {
+    const max = Number(list.dataset.maxPicks);
+    if (!max) return;
+    const boxes = $$("input", list), hint = $(".hint", list.closest("[data-q]")), usual = hint.textContent;
+    const sync = () => {
+      const full = boxes.filter(b => b.checked).length >= max && max < boxes.length;
+      boxes.forEach(b => { b.disabled = full && !b.checked; });
+      hint.textContent = full ? hint.dataset.full : usual;
+    };
+    list.addEventListener("change", sync);
+    sync();
   });
 
   // ---------- textarea counters ----------
@@ -169,8 +240,6 @@
   syncPipes();
 
   // ---------- one section at a time, following the branching ----------
-  let stepping = sections.length > 1 && !hasServerErrors;
-  const history = [0];
   const submitRow = $("[data-submit-row]", form);
   const bar = $("[data-step-bar]", form);
   const label = $("[data-step-label]", form);
@@ -212,6 +281,7 @@
     if (to === -1) return;
     history.push(to);
     refreshStep();
+    save();
     const sec = sections[to];
     sec.classList.add("is-entering");
     (sec.querySelector("h2") || sec).setAttribute("tabindex", "-1");
@@ -232,13 +302,30 @@
 
   if (stepping) {
     form.classList.add("is-stepping");
+    // Walk the kept steps along the branching again, so a changed survey can never strand anyone.
+    if (resuming) for (const step of (draft.steps || []).slice(1)) { if (nextIndex(current()) !== step) break; history.push(step); }
     sections.forEach(sec => {
       $("[data-step-next]", sec)?.addEventListener("click", () => { if (validateSection(sec)) go(nextIndex(current())); });
-      $("[data-step-back]", sec)?.addEventListener("click", () => { if (history.length > 1) { history.pop(); refreshStep(); sections[current()].querySelector("h2, input, select")?.focus(); } });
+      $("[data-step-back]", sec)?.addEventListener("click", () => { if (history.length > 1) { history.pop(); refreshStep(); save(); sections[current()].querySelector("h2, input, select")?.focus(); } });
     });
     refreshStep();
   } else {
     $$(".step-actions, .form-progress", form).forEach(el => (el.hidden = true));
+  }
+
+  // ---------- switching language: come back to the same question ----------
+  if (!preview) {
+    // The header and the progress pill stay on screen; a question starts below both.
+    const top = () => (document.querySelector(".site-header")?.offsetHeight || 0) + ($(".form-progress", form)?.offsetHeight || 0) + 24;
+    $$(".lang-switch").forEach(f => f.addEventListener("submit", () => {
+      const seen = $$("[data-q]", form).find(q => q.getClientRects().length && q.getBoundingClientRect().bottom > top() + 40);
+      save(scrollY > 0 && seen ? seen.dataset.q : "top");
+    }));
+    if (resuming && switchedLanguage) {
+      save(); // the anchor is used once
+      const q = draft.anchor !== "top" && questionEl(draft.anchor);
+      if (q && q.getClientRects().length) window.scrollTo({ top: q.getBoundingClientRect().top + scrollY - top(), behavior: "instant" });
+    }
   }
 
   form.addEventListener("submit", e => {

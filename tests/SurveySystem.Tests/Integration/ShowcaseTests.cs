@@ -35,6 +35,25 @@ public class ShowcaseTests(SqlServerFixture sql) : IntegrationBase(sql)
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(location + "/live")).StatusCode);
     }
 
+    [Theory]
+    [InlineData("/", "Surveys people enjoy answering", "share-home.jpg")]
+    [InlineData("/demo", "A tour of Survey System", "share-survey.jpg")]
+    public async Task Shared_links_carry_a_title_and_a_picture(string path, string title, string picture)
+    {
+        var client = App.Browser();
+        var res = await client.GetAsync(path);
+        if (res.StatusCode == HttpStatusCode.Redirect) res = await client.GetAsync(res.Headers.Location);
+        var html = await res.Content.ReadAsStringAsync();
+        Assert.Contains($"property=\"og:title\" content=\"{title}\"", html);
+        var url = System.Text.RegularExpressions.Regex.Match(html, "og:image\" content=\"([^\"]+)\"").Groups[1].Value;
+        Assert.True(Uri.TryCreate(url, UriKind.Absolute, out var uri), url); // previews ignore relative addresses
+        Assert.Contains(picture + "?v=", url);
+
+        var image = await client.GetAsync(uri!.PathAndQuery);
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType!.MediaType);
+        Assert.InRange((await image.Content.ReadAsByteArrayAsync()).Length, 10_000, 300_000); // bigger ones are skipped by messaging apps
+    }
+
     [Fact]
     public async Task Starting_again_changes_nothing_while_the_template_is_unchanged()
     {
