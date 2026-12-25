@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using SurveySystem.Tests.Infrastructure;
 using SurveySystem.Web.Features.Notifications;
+using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Tests.Integration;
 
@@ -88,6 +89,41 @@ public partial class PlatformTests
         var (intruder, _) = await MemberAsync("intruder2@example.com");
         Assert.Equal(HttpStatusCode.NotFound, (await RestoreSurveyAsync(intruder, id)).StatusCode);
         Assert.DoesNotContain("trash-item", await intruder.GetStringAsync("/Me"));
+    }
+
+    [Fact]
+    public async Task Unverified_accounts_are_deleted_after_the_configured_days()
+    {
+        await MemberAsync("grace@example.com");
+        await App.ScalarAsync<int>("UPDATE Accounts SET EmailVerifiedAt = NULL, CreatedAt = DATEADD(DAY, -8, SYSUTCDATETIME()); SELECT 0");
+        RetentionWorker Worker(int days) => ActivatorUtilities.CreateInstance<RetentionWorker>(App.Services,
+            Microsoft.Extensions.Options.Options.Create(new PlatformOptions { UnverifiedAccountDays = days }));
+
+        await Worker(10).RunOnceAsync(default);
+        Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM Accounts WHERE Email = 'grace@example.com'"));
+        await Worker(7).RunOnceAsync(default);
+        Assert.Equal(0, await App.ScalarAsync<int>("SELECT COUNT(*) FROM Accounts WHERE Email = 'grace@example.com'"));
+    }
+
+    [Fact]
+    public async Task Answers_to_a_members_survey_do_not_expire()   // D-28: the privacy notice promises this
+    {
+        var (_, ownerId) = await MemberAsync("keeper@example.com");
+        var (_, pid) = await PublishedAsync(ownerId);
+        Assert.Equal(HttpStatusCode.Redirect, (await AnswerAsync(App.Browser(), pid, CatAnswers)).StatusCode);
+        await App.ScalarAsync<int>("UPDATE FormResponses SET SubmittedAt = DATEADD(DAY, -1500, SYSUTCDATETIME()); SELECT 0");
+
+        await App.Services.GetRequiredService<RetentionWorker>().RunOnceAsync(default);
+        Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM FormResponses"));
+    }
+
+    [Fact]
+    public async Task About_page_describes_the_platform_and_leads_to_the_demo()
+    {
+        var html = await App.Browser().GetStringAsync("/About");
+        Assert.Contains("About this platform", html);
+        Assert.Contains("href=\"/demo\"", html.Split("<main")[1].Split("</main>")[0]);
+        Assert.DoesNotContain("/skills", html);
     }
 
     [Fact]

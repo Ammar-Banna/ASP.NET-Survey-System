@@ -183,7 +183,8 @@ Both rotate the security stamp, which signs out existing sessions.
 
 | Data | Kept for | Setting |
 |---|---|---|
-| Survey responses (+ skills) | 730 days | `Survey:RetentionDays` |
+| Skills survey responses | 730 days | `Survey:RetentionDays` |
+| Member surveys and their answers | Until the owner deletes the survey (+ 7 days in the trash) or the account | D-28 |
 | Sent / dead outbox rows | 14 days | built-in |
 | Audit events | 365 days | built-in |
 
