@@ -106,6 +106,18 @@ public partial class PlatformTests
     }
 
     [Fact]
+    public async Task Answers_to_a_members_survey_do_not_expire()   // D-28: the privacy notice promises this
+    {
+        var (_, ownerId) = await MemberAsync("keeper@example.com");
+        var (_, pid) = await PublishedAsync(ownerId);
+        Assert.Equal(HttpStatusCode.Redirect, (await AnswerAsync(App.Browser(), pid, CatAnswers)).StatusCode);
+        await App.ScalarAsync<int>("UPDATE FormResponses SET SubmittedAt = DATEADD(DAY, -1500, SYSUTCDATETIME()); SELECT 0");
+
+        await App.Services.GetRequiredService<RetentionWorker>().RunOnceAsync(default);
+        Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM FormResponses"));
+    }
+
+    [Fact]
     public async Task About_page_describes_the_platform_and_leads_to_the_demo()
     {
         var html = await App.Browser().GetStringAsync("/About");

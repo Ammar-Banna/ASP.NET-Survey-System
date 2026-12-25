@@ -11,7 +11,6 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 ## Open items
 | Item | What to do |
 |---|---|
-| Retention of member surveys | `/Privacy` and `docs/PRIVACY-COMPLIANCE.md` say every answer is deleted after 24 months, but `RetentionWorker` does that only for the original skills survey (`SurveyResponses`), not for `FormResponses`. The owner decides: enforce it, or correct the text. Matters from December 2028. |
 | `tools/strings.py` | Out of date: the JSON files are now edited directly. Do not run it, it would drop newer strings. |
 | Planned decisions | Every row with status **planned** in `docs/DECISIONS.md`. |
 | Owner actions | All optional, each off until set (see `docs/DEPLOY-MONSTERASP.md`): UptimeRobot monitor on `/health/ready`; Turnstile keys; secret `ALERT_EMAIL`; backup (`BACKUP_ENABLED` + `BACKUP_CONNECTION_STRING` + `BACKUP_PASSPHRASE`). |

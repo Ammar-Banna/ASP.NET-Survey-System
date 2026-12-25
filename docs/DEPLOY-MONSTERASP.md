@@ -72,6 +72,6 @@ The downtime per deploy is the few seconds Web Deploy keeps the site offline. A 
 | | |
 |---|---|
 | Sleep | IIS stops the app after a quiet period. The first visit afterwards takes a few seconds. Queued e-mails go out once the app is awake. |
-| Space | Only answers are stored, as text. 1 GB holds hundreds of thousands of responses. Old data is removed after `Survey:RetentionDays` (730 days by default). |
+| Space | Only answers are stored, as text. 1 GB holds hundreds of thousands of responses. Members' answers stay until they delete the survey or account (D-28); the storage guard stops new content before the limit. |
 | Somee | Nothing here touches Somee. Keep the old site until the new one works. |
 | Turning it off | Set the `MONSTERASP_DEPLOY` variable to anything but `true`. |
