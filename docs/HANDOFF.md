@@ -2,17 +2,18 @@
 
 Where the project stands, for whoever picks it up next. Update it at the end of each piece of work.
 
-## State (2026-12-21)
-- `main` holds the full platform: accounts, survey builder, public answering, results, moderation, Arabic/English.
-- Production target: MonsterASP free plan at `PUBLIC_BASE_URL`. Files are deployed; **HTTPS is not active yet** (host support ticket 13335). Until it is, the smoke test fails on the TLS handshake. Plain HTTP answers with a 308 redirect to HTTPS.
-- A pre-launch review was approved by the owner on 2026-12-21; its decisions are D-08 to D-23 in `docs/DECISIONS.md`, built in phases.
+## State (2026-12-25)
+- `main` holds the full platform: accounts, survey builder, public answering, results, moderation, the `/demo` tour, Arabic/English.
+- Production: MonsterASP free plan at `PUBLIC_BASE_URL`. HTTPS is active, plain HTTP answers with a 308 redirect, and rate limits see the visitor's own address (no `Security:KnownNetworks` entry was needed).
+- The light production load test ran after HTTPS (5 VUs, 2 minutes, read-only: 278 requests, 0 errors, p95 168 ms).
+- The owner approved showing the public site address in `README.md` (2026-12-25). Other account details stay out of the repository.
 
 ## Open items
 | Item | What to do |
 |---|---|
-| After HTTPS goes live | Check there is no redirect loop. If the host terminates TLS in front of IIS, add its proxy range to `Security:KnownNetworks`. Check that rate limits see the visitor's address, not the proxy's. |
+| Retention of member surveys | `/Privacy` and `docs/PRIVACY-COMPLIANCE.md` say every answer is deleted after 24 months, but `RetentionWorker` does that only for the original skills survey (`SurveyResponses`), not for `FormResponses`. The owner decides: enforce it, or correct the text. Matters from December 2028. |
+| `tools/strings.py` | Out of date: the JSON files are now edited directly. Do not run it, it would drop newer strings. |
 | Planned decisions | Every row with status **planned** in `docs/DECISIONS.md`. |
-| Light production load test | After HTTPS: `platform.js` `respond` at 5 VUs for 2 minutes off-peak, rate limits as deployed (D-23). |
 | Owner actions | All optional, each off until set (see `docs/DEPLOY-MONSTERASP.md`): UptimeRobot monitor on `/health/ready`; Turnstile keys; secret `ALERT_EMAIL`; backup (`BACKUP_ENABLED` + `BACKUP_CONNECTION_STRING` + `BACKUP_PASSPHRASE`). |
 
 ## Gotchas

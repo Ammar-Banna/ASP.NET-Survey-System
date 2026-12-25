@@ -146,5 +146,5 @@ If a BaaS is ever wanted, **Supabase** (PostgreSQL, self-hostable) is the better
 
 - Small, reviewable commits; each phase builds with zero warnings and passes the full test suite.
 - Behaviour is pinned by tests before and after each change (unit, integration on real SQL Server, E2E, load).
-- One place per concern: input rules in `InputRules`, all admin SQL in `ResponsesRepository`, all strings in `tools/strings.py` → JSON (tests fail if a key is missing in either language or if placeholders differ).
+- One place per concern: input rules in `InputRules`, all admin SQL in `ResponsesRepository`, all strings in `Localization/Strings-en.json` and `Strings-ar.json` (tests fail if a key is missing in either language or if placeholders differ).
 - When a change started touching unrelated code (e.g. the admin list rewrite), it was done as its own commit with its own before/after measurement.

@@ -9,7 +9,7 @@ namespace SurveySystem.Web.Features.Notifications;
 /// (they contain e-mail addresses) and logged errors after 14 days, trashed surveys after 7 days, and audit events after 1 year. Idempotent, batched,
 /// safe if several instances run it concurrently.
 /// </summary>
-public sealed class RetentionWorker(Db db, IOptions<SurveyOptions> options, ILogger<RetentionWorker> logger) : BackgroundService
+public sealed class RetentionWorker(Db db, IOptions<SurveyOptions> options, IOptions<PlatformOptions> platform, ILogger<RetentionWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -41,7 +41,8 @@ public sealed class RetentionWorker(Db db, IOptions<SurveyOptions> options, ILog
             "DELETE FROM dbo.OutboxMessages WHERE Status IN (1, 2) AND ProcessedAt < DATEADD(DAY, -14, SYSUTCDATETIME())", cancellationToken: ct));
         // Accounts never verified within the grace period, and spent/expired tokens.
         await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM dbo.Accounts WHERE EmailVerifiedAt IS NULL AND CreatedAt < DATEADD(DAY, -7, SYSUTCDATETIME())", cancellationToken: ct));
+            "DELETE FROM dbo.Accounts WHERE EmailVerifiedAt IS NULL AND CreatedAt < DATEADD(DAY, -@days, SYSUTCDATETIME())",
+            new { days = Math.Max(1, platform.Value.UnverifiedAccountDays) }, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM dbo.AccountTokens WHERE ExpiresAt < DATEADD(DAY, -1, SYSUTCDATETIME())", cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
