@@ -28,7 +28,7 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 
 | Threat | Applies? | Fix | Proof | Residual risk |
 |---|---|---|---|---|
-| **HTTP/2 Rapid Reset** (CVE-2023-44487) | Yes, if HTTP/2 reaches Kestrel | Kestrel on .NET 10 is patched; `MaxStreamsPerConnection = 100`; header timeout 15 s; in production TLS/HTTP2 terminates at the LB/edge | Config in `Program.cs` (Kestrel limits) | Volumetric DDoS needs an edge/CDN with DDoS protection; an app cannot absorb it |
+| **HTTP/2 Rapid Reset** (CVE-2023-44487) | Yes, if HTTP/2 reaches Kestrel | Kestrel on .NET 10 is patched; `MaxStreamsPerConnection = 100`; header timeout 15 s; in production TLS/HTTP2 terminates at the LB/edge | Kestrel limits in `Startup/Pipeline.cs` | Volumetric DDoS needs an edge/CDN with DDoS protection; an app cannot absorb it |
 | **Request smuggling** (CL.TE / TE.CL) | Yes, with a proxy in front | Kestrel rejects requests with both `Content-Length` and `Transfer-Encoding`; Caddy normalises requests; only one hop is trusted | Kestrel built-in behaviour; `ForwardLimit = 1` | Re-check if another proxy layer is added |
 | **Cache poisoning** | Yes, with a CDN | HTML is `Cache-Control: no-cache, no-store`; only fingerprinted static files are cacheable (`immutable`, 1 year); links in e-mails use the configured `Survey:PublicBaseUrl`, never the `Host` header; `X-Forwarded-Host` is **not** trusted | `Security_headers_and_no_store_on_pages`; verified on the production image: `site.<hash>.css` → `max-age=31536000, immutable`, Brotli | Set `AllowedHosts` to the real domain in production (default `*`) |
 | **Spoofed IP headers to dodge rate limits** | Yes | `X-Forwarded-For` honoured only from configured `KnownProxies`/`KnownNetworks`; Caddy overwrites client-sent XFF | `Submissions_beyond_the_limit_get_429_with_retry_after_and_spoofed_ips_do_not_help` | Limits are per instance (see "Rate limits" below) |
@@ -70,7 +70,7 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 
 | Threat | Why not | Guard to keep it that way |
 |---|---|---|
-| **Prototype pollution** | The browser JS never merges untrusted objects; `JSON.parse` only reads values the same script wrote to `sessionStorage` | Keep `Object.assign`/deep-merge of untrusted input out of `site.js` |
+| **Prototype pollution** | The browser JS never merges untrusted objects; `JSON.parse` only reads values the same script wrote to `sessionStorage` | Keep `Object.assign`/deep-merge of untrusted input out of the scripts in `wwwroot/js` |
 | **SSTI** | Razor views are compiled at build time; user input is only ever data, never a template | Never pass user input to a template engine at runtime |
 | **XXE** | No XML is accepted from users. The only XML is the Data Protection key ring, written by the app itself; .NET's `XmlReader` prohibits DTDs by default | — |
 | **WebSocket hijacking** | No WebSockets or SignalR | If added: check `Origin`, authenticate the handshake, validate each message, rate-limit messages |
@@ -131,7 +131,7 @@ A second pass, done as an attacker would, before the MonsterASP launch.
 | **Truncation collisions** on member e-mail | Not exploitable | Over-long addresses are refused (422), never cut to the column size | `Overlong_email_is_refused_not_truncated` | — |
 | **Server file disclosure** (`appsettings.Production.json`, `web.config`, `.git`) | Not exploitable | Only `wwwroot` is served | `Server_files_are_not_served` | The host's own IIS handlers; production keeps secrets only in that one settings file |
 | **Secrets in error pages** | Not exploitable | Production error page is generic; exception text goes to the log only | `Errors_show_no_stack_trace_or_secret` | — |
-| **Large bodies under IIS** | Kestrel's 64 KB body limit does not apply under IIS in-process hosting (IIS allows 30 MB) | The same 64 KB limit is set per request through `IHttpMaxRequestBodySizeFeature`, whatever the server | Code in `Program.cs` | — |
+| **Large bodies under IIS** | Kestrel's 64 KB body limit does not apply under IIS in-process hosting (IIS allows 30 MB) | The same 64 KB limit is set per request through `IHttpMaxRequestBodySizeFeature`, whatever the server | Code in `Startup/Pipeline.cs` | — |
 | **Template injection** through `{{q:key}}` piping | Not exploitable | Text is HTML-encoded first; only `{{q:[a-z0-9_]{1,16}}}` becomes an inert placeholder | `Piped_text_is_encoded_before_placeholders_are_added` | — |
 | **Prototype pollution, XXE, WebSockets, RLS bypass** | Do not apply | No JSON merge into JS objects from users, no XML input, no WebSockets, no BaaS row-level security (ownership is checked in every SQL statement and tested as IDOR) | IDOR tests in `PlatformTests` | — |
 

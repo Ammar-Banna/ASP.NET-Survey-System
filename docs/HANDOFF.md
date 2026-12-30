@@ -12,7 +12,6 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 ## Open items
 | Item | What to do |
 |---|---|
-| `tools/strings.py` | Out of date: the JSON files are now edited directly. Do not run it, it would drop newer strings. |
 | Planned decisions | Every row with status **planned** in `docs/DECISIONS.md`. |
 | Owner actions | All optional, each off until set (see `docs/DEPLOY-MONSTERASP.md`): UptimeRobot monitor on `/health/ready`; Turnstile keys; secret `ALERT_EMAIL`; backup (`BACKUP_ENABLED` + `BACKUP_CONNECTION_STRING` + `BACKUP_PASSPHRASE`). |
 
@@ -28,7 +27,7 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 - `/demo` is the public platform tour: on start, `Showcase` creates the survey from `Templates/showcase.json` under a system owner (`showcase@survey-system.invalid`, no usable password), publishes it with public results, and republishes whenever the template changes. Edit the tour by editing the JSON. Off in tests (`Showcase:Enabled=false`) except `ShowcaseTests`. The legacy `/skills` survey still works but is no longer linked.
 - Turnstile runs only when both `Captcha:SiteKey` and `Captcha:SecretKey` are set; the widget's origin is added to the CSP on the sign-up page only.
 - CI's k6 smoke in the container job sometimes times out on SQL; re-running the failed job passes. Pre-existing, not caused by changes.
-- Kestrel limits in `Program.cs` do not apply under IIS in-process hosting; IIS limits do.
+- Kestrel limits (`Startup/Pipeline.cs`) do not apply under IIS in-process hosting; IIS limits do.
 - Results are read per published version and merged by `QuestionHistory`; question and option keys are the identity, so never reuse a key for something else.
 - The live-results model is cached and shared between requests: build a new view model, never change the cached one.
 - The outbox stops sending when a batch comes close to its lease and hands the rest back, so a second instance cannot send them twice.

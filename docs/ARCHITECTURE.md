@@ -25,6 +25,9 @@ flowchart LR
 
 | Folder | Responsibility |
 |---|---|
+| `Startup` | One file per start-up topic, called in order from `Program.cs`: observability, sign-in, rate limits, services, request pipeline, small endpoints |
+| `Features/Accounts` | Member accounts: sign-up and e-mail links, sign-in and two-step verification, settings |
+| `Features/Forms` | The survey builder's model and checks, publishing, answering, results |
 | `Features/Survey` | Input rules (normalisation, search folding), validation, atomic submit, lookup cache |
 | `Features/Admin` | Accounts, password + TOTP 2FA, responses repository, CSV export, audit log |
 | `Features/Notifications` | E-mail senders (Log/File/SMTP), outbox worker, retention worker, dead-letter admin |

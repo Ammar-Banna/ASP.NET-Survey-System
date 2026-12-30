@@ -37,10 +37,11 @@ docker compose up --build
 ## Where things are
 | Area | Path |
 |---|---|
-| Start-up, pipeline, rate limits | `src/SurveySystem.Web/Program.cs` |
+| Start-up (services, sign-in, rate limits, request pipeline, logs) | `src/SurveySystem.Web/Program.cs` calls one file per topic in `Startup/` |
 | Options and production checks | `Infrastructure/Options.cs`, `Infrastructure/StartupChecks.cs` |
-| Member accounts | `Features/Accounts` |
+| Member accounts | `Features/Accounts` (`AccountRegistration`: sign-up, confirming, reset; `AccountService`: sign-in and settings) |
 | Survey builder, answering, results | `Features/Forms`, `Pages/Me`, `Pages/S` |
+| Browser scripts | `wwwroot/js`: `site.js` on every page; `builder.js`, `respond.js`, `live.js`, `form-checks.js` and `dashboard.js` only where used |
 | E-mail outbox | `Features/Notifications` |
 | Load tests (k6) | `tests/load` |
 | Deploy | `.github/workflows/deploy-monsterasp.yml`, `docs/DEPLOY-MONSTERASP.md` |
