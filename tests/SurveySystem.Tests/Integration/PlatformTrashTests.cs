@@ -198,4 +198,26 @@ public partial class PlatformTests
             "queuing account mail scanned the outbox");
         Assert.Equal(1, await App.ScalarAsync<int>("SELECT COUNT(*) FROM OutboxMessages WHERE MessageType = 'password-reset'"));
     }
+
+    // SQL Server keeps the plan it made for the first call, when the tables were almost empty and a scan looked cheap.
+    private async Task ForgetPlansAsync()
+    {
+        await using var c = await App.DbAsync();
+        await Dapper.SqlMapper.ExecuteAsync(c, "ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE");
+    }
+
+    // Checking a foreign key by reading the whole parent table makes every answer wait for every other unfinished one.
+    [Fact]
+    public async Task Saving_an_answer_does_not_wait_for_an_answer_to_another_survey()
+    {
+        var (_, ownerId) = await MemberAsync("seek-answer@example.com");
+        var (otherId, _) = await PublishedAsync(ownerId);
+        var (_, pid) = await PublishedAsync(ownerId);
+        await ForgetPlansAsync();
+        await AnswerAsync(App.Browser(), pid, CatAnswers);
+        Assert.True(await CompletesWhileAnotherInsertIsOpenAsync(
+            $"INSERT INTO dbo.FormResponses (SurveyID, Version, SubmissionToken, Culture) VALUES ({otherId}, 1, NEWID(), 'en')",
+            async () => Assert.Equal(HttpStatusCode.Redirect, (await AnswerAsync(App.Browser(), pid, CatAnswers)).StatusCode)),
+            "saving an answer scanned the responses table");
+    }
 }

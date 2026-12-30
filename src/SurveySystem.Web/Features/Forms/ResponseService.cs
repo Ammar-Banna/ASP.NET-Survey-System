@@ -108,10 +108,12 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, S
                 }
                 if (rows.Count > 0)
                 {
+                    // LOOP JOIN: see SurveyService.InsertAsync.
                     await c.ExecuteAsync(new CommandDefinition("""
                         INSERT INTO dbo.FormAnswers (ResponseID, Seq, SurveyID, QuestionKey, OptionKey, RowKey, NumberValue, TextValue)
                         SELECT @responseId, seq, @id, q, o, r, n, t
-                          FROM OPENJSON(@rows) WITH (seq SMALLINT, q VARCHAR(16), o VARCHAR(16), r VARCHAR(16), n DECIMAL(18,4), t NVARCHAR(2000));
+                          FROM OPENJSON(@rows) WITH (seq SMALLINT, q VARCHAR(16), o VARCHAR(16), r VARCHAR(16), n DECIMAL(18,4), t NVARCHAR(2000))
+                        OPTION (LOOP JOIN);
                         """, new { responseId, id = survey.SurveyID, rows = JsonSerializer.Serialize(rows) }, tx, cancellationToken: ct));
                 }
                 await tx.CommitAsync(ct);
