@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Caching.Memory;
@@ -182,7 +183,7 @@ public sealed class ResponsesRepository(Db db, IMemoryCache cache, IOptions<Cach
     }
 
     /// <summary>Streams every response for CSV export without materialising the whole table.</summary>
-    public async IAsyncEnumerable<ResponseRow> StreamAllAsync(string culture, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    public async IAsyncEnumerable<ResponseRow> StreamAllAsync(string culture, [EnumeratorCancellation] CancellationToken ct = default)
     {
         var ar = culture == "ar";
         await using var c = await db.OpenAsync(ct);

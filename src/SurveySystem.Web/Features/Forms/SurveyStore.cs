@@ -7,32 +7,6 @@ using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Web.Features.Forms;
 
-public static class SurveyStatus
-{
-    public const byte Draft = 0, Open = 1, Closed = 2, Suspended = 3;
-}
-
-public sealed record SurveyRecord(int SurveyID, string PublicId, int OwnerID, string Title, byte Status, string DraftJson, int? PublishedVersion,
-                                  int ResponseCount, int? MaxResponses, DateTime? CloseAt, bool PublicResults, DateTime CreatedAt, DateTime UpdatedAt,
-                                  DateTime? LastResponseAt, byte[] RowVer)
-{
-    /// <summary>Accepting answers right now (open, before the close date, under the response cap).</summary>
-    public bool AcceptsResponses(int platformMax) =>
-        Status == SurveyStatus.Open && PublishedVersion is not null &&
-        (CloseAt is null || CloseAt > DateTime.UtcNow) &&
-        (MaxResponses is null || ResponseCount < MaxResponses) && ResponseCount < platformMax;
-
-    public string Revision => Convert.ToBase64String(RowVer);
-}
-
-public enum SaveOutcome { Saved, NotFound, Conflict, Invalid }
-
-public enum RestoreOutcome { Restored, NotFound, QuotaFull }
-
-public sealed record TrashedSurvey(int SurveyID, string Title, int ResponseCount, DateTime DeletedAt, DateTime PurgeAt);
-
-public sealed record SaveResult(SaveOutcome Outcome, string? Revision = null, List<ValidationIssue>? Issues = null);
-
 /// <summary>
 /// Owner-side survey storage. Every query is scoped by OwnerID, so a survey that belongs to someone else is
 /// indistinguishable from one that does not exist (404, never 403). Published versions are immutable and cached.
@@ -58,14 +32,16 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
     {
         await using var c = await db.OpenAsync(ct);
         return (await c.QueryAsync<SurveyRecord>(new CommandDefinition(
-            "SELECT " + Columns + " FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL ORDER BY UpdatedAt DESC, SurveyID DESC", new { ownerId }, cancellationToken: ct))).ToList();
+            "SELECT " + Columns + " FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL ORDER BY UpdatedAt DESC, SurveyID DESC",
+            new { ownerId }, cancellationToken: ct))).ToList();
     }
 
     public async Task<SurveyRecord?> GetAsync(int ownerId, int surveyId, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
         return await c.QuerySingleOrDefaultAsync<SurveyRecord>(new CommandDefinition(
-            "SELECT " + Columns + " FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL", new { surveyId, ownerId }, cancellationToken: ct));
+            "SELECT " + Columns + " FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL",
+            new { surveyId, ownerId }, cancellationToken: ct));
     }
 
     public async Task<SurveyRecord?> GetByPublicIdAsync(string publicId, CancellationToken ct = default)
@@ -74,7 +50,8 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         await using var c = await db.OpenAsync(ct);
         return await c.QuerySingleOrDefaultAsync<SurveyRecord>(new CommandDefinition(
             "SELECT " + Columns + " FROM dbo.Surveys WHERE PublicId = @publicId AND DeletedAt IS NULL",
-            new { publicId = new DbString { Value = publicId, IsAnsi = true, IsFixedLength = true, Length = 10 } }, cancellationToken: ct)); // CHAR(10): seek, not scan
+            // CHAR(10) like the column: seek, not scan.
+            new { publicId = new DbString { Value = publicId, IsAnsi = true, IsFixedLength = true, Length = 10 } }, cancellationToken: ct));
     }
 
     /// <summary>True while the database is nearly full: creating and duplicating surveys is refused (see <see cref="StorageGuard"/>).</summary>
@@ -93,8 +70,9 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         {
             await using var c = await db.OpenAsync(ct);
             await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
-            await c.ExecuteAsync(new CommandDefinition("SELECT 1 FROM dbo.Accounts WITH (UPDLOCK, ROWLOCK) WHERE AccountID = @ownerId", new { ownerId }, tx, cancellationToken: ct));
-            var count = await c.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL", new { ownerId }, tx, cancellationToken: ct));
+            await LockOwnerAsync(c, tx, ownerId, ct);
+            var count = await c.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL", new { ownerId }, tx, cancellationToken: ct));
             if (count >= Limits.MaxSurveysPerAccount)
             {
                 metrics.Forms("quota-reached");
@@ -126,8 +104,7 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         {
             var current = lang == "ar" ? def.Title.Ar : def.Title.En;
             if (string.IsNullOrWhiteSpace(current)) continue;
-            var copy = (current + " " + copySuffix).Trim();
-            if (copy.Length > DefinitionValidator.MaxTitle) copy = VisibleText.Truncate(copy, DefinitionValidator.MaxTitle);
+            var copy = VisibleText.Truncate((current + " " + copySuffix).Trim(), DefinitionValidator.MaxTitle);
             if (lang == "ar") def.Title.Ar = copy; else def.Title.En = copy;
         }
         return await CreateAsync(ownerId, def, ct);
@@ -151,7 +128,8 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
             """, new { json = def.ToJson(), title = TitleOf(def), surveyId, ownerId, expected }, cancellationToken: ct));
         if (newRev is not null) return new SaveResult(SaveOutcome.Saved, Convert.ToBase64String(newRev));
         var exists = await c.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COUNT(*) FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL", new { surveyId, ownerId }, cancellationToken: ct));
+            "SELECT COUNT(*) FROM dbo.Surveys WHERE SurveyID = @surveyId AND OwnerID = @ownerId AND DeletedAt IS NULL",
+            new { surveyId, ownerId }, cancellationToken: ct));
         return new SaveResult(exists == 0 ? SaveOutcome.NotFound : SaveOutcome.Conflict);
     }
 
@@ -187,7 +165,8 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
             """, new { status = open ? SurveyStatus.Open : SurveyStatus.Closed, surveyId, ownerId }, cancellationToken: ct)) == 1;
     }
 
-    public async Task<bool> UpdateSettingsAsync(int ownerId, int surveyId, int? maxResponses, DateTime? closeAtUtc, bool publicResults, CancellationToken ct = default)
+    public async Task<bool> UpdateSettingsAsync(int ownerId, int surveyId, int? maxResponses, DateTime? closeAtUtc,
+                                                bool publicResults, CancellationToken ct = default)
     {
         if (maxResponses is < 1) maxResponses = null;
         if (maxResponses > Limits.MaxResponsesPerSurvey) maxResponses = Limits.MaxResponsesPerSurvey;
@@ -225,14 +204,15 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
     {
         await using var c = await db.OpenAsync(ct);
         await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
-        await c.ExecuteAsync(new CommandDefinition("SELECT 1 FROM dbo.Accounts WITH (UPDLOCK, ROWLOCK) WHERE AccountID = @ownerId", new { ownerId }, tx, cancellationToken: ct));
+        await LockOwnerAsync(c, tx, ownerId, ct);
         var row = await c.QuerySingleOrDefaultAsync<(int Active, int Trashed)>(new CommandDefinition("""
             SELECT (SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND DeletedAt IS NULL),
                    (SELECT COUNT(*) FROM dbo.Surveys WHERE OwnerID = @ownerId AND SurveyID = @surveyId AND DeletedAt IS NOT NULL)
             """, new { ownerId, surveyId }, tx, cancellationToken: ct));
         if (row.Trashed == 0) return RestoreOutcome.NotFound;
         if (row.Active >= Limits.MaxSurveysPerAccount) return RestoreOutcome.QuotaFull;
-        await c.ExecuteAsync(new CommandDefinition("UPDATE dbo.Surveys SET DeletedAt = NULL, UpdatedAt = SYSUTCDATETIME() WHERE SurveyID = @surveyId AND OwnerID = @ownerId",
+        await c.ExecuteAsync(new CommandDefinition(
+            "UPDATE dbo.Surveys SET DeletedAt = NULL, UpdatedAt = SYSUTCDATETIME() WHERE SurveyID = @surveyId AND OwnerID = @ownerId",
             new { ownerId, surveyId }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         metrics.Forms("restored");
@@ -275,7 +255,8 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         foreach (var some in missing.Chunk(500))
         {
             var rows = await c.QueryAsync<(int Version, string Json)>(new CommandDefinition(
-                "SELECT Version, DefinitionJson FROM dbo.SurveyVersions WHERE SurveyID = @surveyId AND Version IN @some", new { surveyId, some }, cancellationToken: ct));
+                "SELECT Version, DefinitionJson FROM dbo.SurveyVersions WHERE SurveyID = @surveyId AND Version IN @some",
+                new { surveyId, some }, cancellationToken: ct));
             foreach (var (version, json) in rows) found[version] = CacheVersion(surveyId, version, json);
         }
         return found;
@@ -302,10 +283,16 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
         }
     }
 
+    /// <summary>Makes one owner's quota checks take turns.</summary>
+    private static Task LockOwnerAsync(SqlConnection c, SqlTransaction tx, int ownerId, CancellationToken ct) =>
+        c.ExecuteAsync(new CommandDefinition(
+            "SELECT 1 FROM dbo.Accounts WITH (UPDLOCK, ROWLOCK) WHERE AccountID = @ownerId", new { ownerId }, tx, cancellationToken: ct));
+
     private static string VersionKey(int surveyId, int version) => $"form:{surveyId}:{version}";
 
     private FormDefinition CacheVersion(int surveyId, int version, string json) =>
-        cache.Set(VersionKey(surveyId, version), FormDefinition.Parse(json), new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(30) });
+        cache.Set(VersionKey(surveyId, version), FormDefinition.Parse(json),
+            new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(30) });
 
     private static string TitleOf(FormDefinition def)
     {

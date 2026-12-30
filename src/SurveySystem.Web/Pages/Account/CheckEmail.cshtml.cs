@@ -4,7 +4,7 @@ using SurveySystem.Web.Features.Accounts;
 
 namespace SurveySystem.Web.Pages.Account;
 
-public class CheckEmailModel(AccountService accounts) : PageModel
+public class CheckEmailModel(AccountRegistration accounts) : PageModel
 {
     [BindProperty] public string? Email { get; set; }
     public bool Resent { get; private set; }

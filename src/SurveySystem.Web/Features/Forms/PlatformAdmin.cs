@@ -5,9 +5,11 @@ using SurveySystem.Web.Infrastructure;
 namespace SurveySystem.Web.Features.Forms;
 
 public sealed record PlatformStats(int Accounts, int VerifiedAccounts, int Surveys, int OpenSurveys, long Responses, int OpenReports);
-public sealed record ReportRow(int ReportID, int SurveyID, string PublicId, string Title, byte Status, string Reason, string? Details, DateTime CreatedAt, string OwnerEmail);
+public sealed record ReportRow(int ReportID, int SurveyID, string PublicId, string Title, byte Status, string Reason,
+                               string? Details, DateTime CreatedAt, string OwnerEmail);
 public sealed record SuspendedRow(int SurveyID, string PublicId, string Title, string OwnerEmail, bool OwnerDisabled, DateTime UpdatedAt);
-public sealed record AccountRow(int AccountID, string Email, string DisplayName, bool Verified, bool IsDisabled, int Surveys, DateTime CreatedAt, DateTime? LastLoginAt);
+public sealed record AccountRow(int AccountID, string Email, string DisplayName, bool Verified, bool IsDisabled,
+                                int Surveys, DateTime CreatedAt, DateTime? LastLoginAt);
 
 /// <summary>Platform-admin moderation: abuse reports, survey takedown, account disable. No access to response content.</summary>
 public sealed class PlatformAdmin(Db db)
@@ -83,7 +85,8 @@ public sealed class PlatformAdmin(Db db)
         await using var c = await db.OpenAsync(ct);
         return await c.ExecuteAsync("""
             UPDATE dbo.Accounts SET IsDisabled = @disabled, SecurityStamp = NEWID() WHERE AccountID = @accountId;
-            IF @disabled = 1 UPDATE dbo.Surveys SET Status = 3, SuspendedWithAccount = 1, UpdatedAt = SYSUTCDATETIME() WHERE OwnerID = @accountId AND Status IN (0, 1, 2);
+            IF @disabled = 1 UPDATE dbo.Surveys SET Status = 3, SuspendedWithAccount = 1, UpdatedAt = SYSUTCDATETIME()
+             WHERE OwnerID = @accountId AND Status IN (0, 1, 2);
             ELSE UPDATE dbo.Surveys SET Status = CASE WHEN PublishedVersion IS NULL THEN 0 ELSE 2 END, SuspendedWithAccount = 0
                   WHERE OwnerID = @accountId AND Status = 3 AND SuspendedWithAccount = 1;
             """, new { accountId, disabled }) > 0;

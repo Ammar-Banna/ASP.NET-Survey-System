@@ -1,15 +1,11 @@
 using System.Diagnostics;
-using System.Text.Json;
 using Dapper;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
-using SurveySystem.Web.Features.Accounts;
-using SurveySystem.Web.Features.Survey;
 using SurveySystem.Web.Infrastructure;
-using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Features.Notifications;
 
@@ -22,15 +18,12 @@ namespace SurveySystem.Web.Features.Notifications;
 public sealed class OutboxWorker(
     Db db,
     IEmailSender sender,
-    Loc loc,
+    MailComposer composer,
     IOptions<OutboxOptions> outboxOptions,
     IOptions<EmailOptions> emailOptions,
-    IOptions<SurveyOptions> surveyOptions,
     AppMetrics metrics,
-    IDataProtectionProvider dataProtection,
     ILogger<OutboxWorker> logger) : BackgroundService
 {
-    private readonly IDataProtector _accountLinks = dataProtection.CreateProtector("SurveySystem.Account.MailLink.v1");
     private readonly CircuitBreakerStateProvider _breakerState = new();
     private ResiliencePipeline? _pipeline;
 
@@ -72,11 +65,35 @@ public sealed class OutboxWorker(
         }
     }
 
+    /// <summary>Sends one batch. Returns how many messages were claimed.</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
-        var o = outboxOptions.Value;
         await using var connection = await db.OpenAsync(ct);
+        var allowance = await AllowanceAsync(connection);
+        if (allowance <= 0 || _breakerState.CircuitState is CircuitState.Open or CircuitState.Isolated) return 0;
 
+        var claimed = await ClaimAsync(connection, Math.Min(outboxOptions.Value.BatchSize, allowance));
+        // Another instance may pick up a message once its lease ends. So a slow mail server must not keep us sending that long:
+        // whatever cannot start in time goes back untouched.
+        var startBefore = outboxOptions.Value.LeaseSeconds - SendTimeoutSeconds;
+        var elapsed = Stopwatch.StartNew();
+        for (var i = 0; i < claimed.Count; i++)
+        {
+            if (i > 0 && elapsed.Elapsed.TotalSeconds > startBefore)
+            {
+                await connection.ExecuteAsync(
+                    "UPDATE dbo.OutboxMessages SET LockedUntil = NULL, Attempts = Attempts - 1 WHERE MessageID IN @ids AND Status = 0",
+                    new { ids = claimed.Skip(i).Select(m => m.MessageID).ToArray() });
+                break;
+            }
+            if (!await DeliverAsync(connection, claimed[i], ct)) break;
+        }
+        return claimed.Count;
+    }
+
+    /// <summary>How many more messages may go out today; also refreshes the gauges.</summary>
+    private async Task<int> AllowanceAsync(SqlConnection connection)
+    {
         var counts = await connection.QuerySingleAsync<(int Pending, int Dead, int SentToday)>(
             """
             SELECT
@@ -87,19 +104,17 @@ public sealed class OutboxWorker(
         metrics.OutboxPending = counts.Pending;
         metrics.OutboxDead = counts.Dead;
 
-        if (counts.SentToday >= emailOptions.Value.DailyCap)
+        var cap = emailOptions.Value.DailyCap;
+        if (counts.SentToday >= cap && counts.Pending > 0)
         {
-            if (counts.Pending > 0)
-            {
-                metrics.Outbox("capped");
-                logger.LogWarning("Daily e-mail cap {Cap} reached; {Pending} messages wait until tomorrow", emailOptions.Value.DailyCap, counts.Pending);
-            }
-            return 0;
+            metrics.Outbox("capped");
+            logger.LogWarning("Daily e-mail cap {Cap} reached; {Pending} messages wait until tomorrow", cap, counts.Pending);
         }
-        if (_breakerState.CircuitState is CircuitState.Open or CircuitState.Isolated) return 0;
+        return cap - counts.SentToday;
+    }
 
-        var batch = Math.Min(o.BatchSize, emailOptions.Value.DailyCap - counts.SentToday);
-        var claimed = (await connection.QueryAsync<ClaimedMessage>(
+    private async Task<List<QueuedMessage>> ClaimAsync(SqlConnection connection, int batch) =>
+        (await connection.QueryAsync<QueuedMessage>(
             """
             WITH next AS (
               SELECT TOP (@batch) * FROM dbo.OutboxMessages WITH (ROWLOCK, UPDLOCK, READPAST)
@@ -108,109 +123,53 @@ public sealed class OutboxWorker(
               WHERE Status = 0 AND NextAttemptAt <= DATEADD(MILLISECOND, 1, SYSUTCDATETIME())
                 AND (LockedUntil IS NULL OR LockedUntil < SYSUTCDATETIME())
               -- Account mail (verify, reset) first: a burst of answers must not hold back a sign-up link behind the daily cap.
-              ORDER BY CASE WHEN MessageType = 'survey-confirmation' THEN 1 ELSE 0 END, NextAttemptAt)
+              ORDER BY CASE WHEN MessageType = @last THEN 1 ELSE 0 END, NextAttemptAt)
             UPDATE next SET LockedUntil = DATEADD(SECOND, @lease, SYSUTCDATETIME()), Attempts = Attempts + 1
             OUTPUT inserted.MessageID, inserted.MessageType, inserted.Payload, inserted.Attempts, inserted.DedupKey;
-            """, new { batch, lease = o.LeaseSeconds })).ToList();
+            """, new { batch, lease = outboxOptions.Value.LeaseSeconds, last = MessageTypes.SurveyConfirmation })).ToList();
 
-        // Another instance may pick up a message once its lease ends. So a slow mail server must not keep us sending that long:
-        // whatever cannot start in time goes back untouched.
-        var startBefore = o.LeaseSeconds - SendTimeoutSeconds;
-        var elapsed = Stopwatch.StartNew();
-        foreach (var message in claimed)
-        {
-            if (message != claimed[0] && elapsed.Elapsed.TotalSeconds > startBefore)
-            {
-                await connection.ExecuteAsync(
-                    "UPDATE dbo.OutboxMessages SET LockedUntil = NULL, Attempts = Attempts - 1 WHERE MessageID IN @ids AND Status = 0",
-                    new { ids = claimed.SkipWhile(m => m != message).Select(m => m.MessageID).ToArray() });
-                break;
-            }
-            try
-            {
-                var email = Compose(message);
-                await Pipeline.ExecuteAsync(async token => await sender.SendAsync(email, token), ct);
-                await connection.ExecuteAsync(
-                    "UPDATE dbo.OutboxMessages SET Status = 1, ProcessedAt = SYSUTCDATETIME(), LockedUntil = NULL, LastError = NULL WHERE MessageID = @id",
-                    new { id = message.MessageID });
-                metrics.Outbox("sent");
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                var brokenCircuit = ex is BrokenCircuitException;
-                var dead = !brokenCircuit && message.Attempts >= o.MaxAttempts;
-                // Backoff: base * 2^(attempt-1) with ±20% jitter, capped at 1h.
-                var seconds = Math.Min(3600, o.BaseBackoffSeconds * Math.Pow(2, message.Attempts - 1));
-                seconds *= 0.8 + Random.Shared.NextDouble() * 0.4;
-                await connection.ExecuteAsync(
-                    """
-                    UPDATE dbo.OutboxMessages
-                       SET Status = @status, LockedUntil = NULL, LastError = @error,
-                           Attempts = CASE WHEN @brokenCircuit = 1 THEN Attempts - 1 ELSE Attempts END,
-                           NextAttemptAt = DATEADD(SECOND, @seconds, SYSUTCDATETIME()),
-                           ProcessedAt = CASE WHEN @status = 2 THEN SYSUTCDATETIME() ELSE NULL END
-                     WHERE MessageID = @id
-                    """,
-                    new { id = message.MessageID, status = dead ? 2 : 0, error = Pii.Scrub(ex.GetType().Name + ": " + ex.Message), seconds = (int)seconds, brokenCircuit });
-                metrics.Outbox(dead ? "dead" : "retry");
-                if (dead) logger.LogError("Outbox message {MessageId} is dead after {Attempts} attempts: {Error}", message.MessageID, message.Attempts, Pii.Scrub(ex.Message));
-                else logger.LogWarning("Outbox message {MessageId} attempt {Attempts} failed; retry in {Seconds}s", message.MessageID, message.Attempts, (int)seconds);
-                if (brokenCircuit) break;
-            }
-        }
-        return claimed.Count;
-    }
-
-    private OutgoingEmail Compose(ClaimedMessage message)
+    /// <summary>False when the mail server is considered down, so the rest of the batch need not be tried.</summary>
+    private async Task<bool> DeliverAsync(SqlConnection connection, QueuedMessage message, CancellationToken ct)
     {
-        var e = emailOptions.Value;
-        var domain = e.FromAddress.Contains('@') ? e.FromAddress[(e.FromAddress.IndexOf('@') + 1)..] : "localhost";
-        var messageId = $"{message.DedupKey.Replace(':', '-')}@{domain}";
-        var signature = $"{e.FromName}" + (string.IsNullOrWhiteSpace(e.SenderPostalAddress) ? "" : "\n" + e.SenderPostalAddress);
-        var baseUrl = surveyOptions.Value.PublicBaseUrl.TrimEnd('/');
-
-        if (message.MessageType is "account-verify" or "account-exists" or "password-reset")
+        try
         {
-            var account = JsonSerializer.Deserialize<AccountEmail>(message.Payload)!;
-            var ac = account.Culture == "ar" ? "ar" : "en";
-            var (subjectKey, bodyKey, footerKey) = message.MessageType switch
-            {
-                "account-verify" => ("Email.Verify.Subject", "Email.Verify.Body", "Email.Verify.Footer"),
-                "account-exists" => ("Email.Exists.Subject", "Email.Exists.Body", "Email.Exists.Footer"),
-                _ => ("Email.Reset.Subject", "Email.Reset.Body", "Email.Reset.Footer"),
-            };
-            // The link was encrypted when queued; only the app (not a database reader) can turn it back into a usable URL.
-            var link = baseUrl + _accountLinks.Unprotect(account.ProtectedLink);
-            var text = string.Join("\n\n",
-                account.Name.Length == 0 ? loc.Get(ac, "Email.Greeting") : loc.Get(ac, "Email.Hello").Replace("{0}", account.Name, StringComparison.Ordinal),
-                loc.Get(ac, bodyKey),
-                link,
-                loc.Get(ac, footerKey),
-                signature);
-            return new OutgoingEmail(account.To, loc.Get(ac, subjectKey), text, messageId);
+            var email = composer.Compose(message);
+            await Pipeline.ExecuteAsync(async token => await sender.SendAsync(email, token), ct);
+            await connection.ExecuteAsync(
+                "UPDATE dbo.OutboxMessages SET Status = 1, ProcessedAt = SYSUTCDATETIME(), LockedUntil = NULL, LastError = NULL WHERE MessageID = @id",
+                new { id = message.MessageID });
+            metrics.Outbox("sent");
+            return true;
         }
-
-        if (message.MessageType == "admin-alert")
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            // Admin-only and English: it reports a problem, not a user's data (messages are scrubbed when logged).
-            var alert = JsonSerializer.Deserialize<AlertEmail>(message.Payload)!;
-            return new OutgoingEmail(alert.To, $"[{e.FromName}] {alert.Subject}",
-                $"{alert.Body}\n\n{baseUrl}/Admin/Health\n\nAt most one alert per problem per day is sent.", messageId);
+            await RecordFailureAsync(connection, message, ex);
+            return ex is not BrokenCircuitException;
         }
-
-        if (message.MessageType != "survey-confirmation")
-            throw new InvalidOperationException($"Unknown outbox message type '{message.MessageType}'.");
-        var payload = JsonSerializer.Deserialize<ConfirmationEmail>(message.Payload)!;
-        var c = payload.Culture == "ar" ? "ar" : "en";
-        var body = string.Join("\n\n",
-            // No name: anyone can type any address, and their text must not reach a stranger's inbox.
-            loc.Get(c, "Email.Greeting"),
-            loc.Get(c, "Email.Body"),
-            loc.Get(c, "Email.WhyReceived"),
-            loc.Get(c, "Email.Privacy").Replace("{0}", baseUrl + "/Privacy", StringComparison.Ordinal),
-            signature);
-        return new OutgoingEmail(payload.To, loc.Get(c, "Email.Subject"), body, messageId);
     }
 
-    private sealed record ClaimedMessage(long MessageID, string MessageType, string Payload, int Attempts, string DedupKey);
+    private async Task RecordFailureAsync(SqlConnection connection, QueuedMessage message, Exception ex)
+    {
+        var o = outboxOptions.Value;
+        var brokenCircuit = ex is BrokenCircuitException; // nothing was sent, so it does not count as an attempt
+        var dead = !brokenCircuit && message.Attempts >= o.MaxAttempts;
+        // Backoff: base * 2^(attempt-1), capped at 1h, with ±20% jitter.
+        var backoff = Math.Min(3600, o.BaseBackoffSeconds * Math.Pow(2, message.Attempts - 1));
+        var seconds = (int)(backoff * (0.8 + Random.Shared.NextDouble() * 0.4));
+        await connection.ExecuteAsync(
+            """
+            UPDATE dbo.OutboxMessages
+               SET Status = @status, LockedUntil = NULL, LastError = @error,
+                   Attempts = CASE WHEN @brokenCircuit = 1 THEN Attempts - 1 ELSE Attempts END,
+                   NextAttemptAt = DATEADD(SECOND, @seconds, SYSUTCDATETIME()),
+                   ProcessedAt = CASE WHEN @status = 2 THEN SYSUTCDATETIME() ELSE NULL END
+             WHERE MessageID = @id
+            """,
+            new { id = message.MessageID, status = dead ? 2 : 0, error = Pii.Scrub(ex.GetType().Name + ": " + ex.Message), seconds, brokenCircuit });
+        metrics.Outbox(dead ? "dead" : "retry");
+        if (dead)
+            logger.LogError("Outbox message {MessageId} is dead after {Attempts} attempts: {Error}", message.MessageID, message.Attempts, Pii.Scrub(ex.Message));
+        else
+            logger.LogWarning("Outbox message {MessageId} attempt {Attempts} failed; retry in {Seconds}s", message.MessageID, message.Attempts, seconds);
+    }
 }

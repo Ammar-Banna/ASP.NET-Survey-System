@@ -8,7 +8,7 @@ namespace SurveySystem.Web.Pages.Account;
 /// GET only shows a confirm button; the token is consumed on POST. Mail scanners that pre-fetch links
 /// (common in corporate mailboxes) therefore can't burn the single-use token before the person clicks.
 /// </summary>
-public class VerifyModel(AccountService accounts) : PageModel
+public class VerifyModel(AccountRegistration accounts) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? Token { get; set; }
     public bool Pending { get; private set; }

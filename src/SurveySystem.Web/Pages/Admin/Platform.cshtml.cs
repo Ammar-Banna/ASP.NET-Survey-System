@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 using SurveySystem.Web.Features.Admin;
 using SurveySystem.Web.Features.Forms;
 using SurveySystem.Web.Infrastructure;
@@ -7,7 +8,7 @@ using SurveySystem.Web.Infrastructure;
 namespace SurveySystem.Web.Pages.Admin;
 
 /// <summary>Moderation for the self-service platform: abuse reports and accounts. Response content is never shown here.</summary>
-public class PlatformModel(PlatformAdmin admin, AuditLog audit, StorageGuard storage, Microsoft.Extensions.Options.IOptions<SurveySystem.Web.Infrastructure.PlatformOptions> platform) : PageModel
+public class PlatformModel(PlatformAdmin admin, AuditLog audit, StorageGuard storage, IOptions<PlatformOptions> platform) : PageModel
 {
     public PlatformStats Stats { get; private set; } = null!;
     public IReadOnlyList<ReportRow> Reports { get; private set; } = [];

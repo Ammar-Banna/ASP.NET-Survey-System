@@ -5,14 +5,20 @@ using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Web.Features.Forms;
 
+/// <summary>One line of the export query: a response with one of its answers (or none).</summary>
+internal sealed record ExportRow(long ResponseID, int Version, DateTime SubmittedAt, string Culture, int? Seconds, string? Email, int? Score, int? MaxScore,
+                                 string? QuestionKey, string? OptionKey, string? RowKey, decimal? NumberValue, string? TextValue);
+
 /// <summary>Individual responses for the survey's owner: the paged list and the CSV export.</summary>
 public sealed class ResponseReader(Db db, SurveyStore store, QuestionHistory history)
 {
-    public async Task<(List<ResponseView> Items, int Total)> ResponsesAsync(SurveyRecord survey, string culture, int page, int pageSize, CancellationToken ct)
+    public async Task<(List<ResponseView> Items, int Total)> ResponsesAsync(SurveyRecord survey, string culture, int page, int pageSize,
+                                                                               CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct);
         var total = survey.ResponseCount;
-        var rows = (await c.QueryAsync<(long ResponseID, int Version, DateTime SubmittedAt, string? Email, int? Score, int? MaxScore, int? Duration)>(new CommandDefinition("""
+        var rows = (await c.QueryAsync<(long ResponseID, int Version, DateTime SubmittedAt, string? Email, int? Score, int? MaxScore, int? Seconds)>(
+            new CommandDefinition("""
             SELECT ResponseID, Version, SubmittedAt, RespondentEmail, Score, MaxScore, DurationSeconds
               FROM dbo.FormResponses WHERE SurveyID = @surveyId
              ORDER BY ResponseID DESC OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
@@ -33,7 +39,7 @@ public sealed class ResponseReader(Db db, SurveyStore store, QuestionHistory his
             if (def is not null)
                 foreach (var q in def.AllQuestions.Where(q => q.Answerable))
                     list.Add((def.T(q.Title, culture), FormLogic.Display(def, q, byQuestion.GetValueOrDefault(q.Key), culture)));
-            items.Add(new ResponseView(r.ResponseID, r.Version, r.SubmittedAt, r.Email, r.Score, r.MaxScore, r.Duration, list));
+            items.Add(new ResponseView(r.ResponseID, r.Version, r.SubmittedAt, r.Email, r.Score, r.MaxScore, r.Seconds, list));
         }
         return (items, total);
     }
@@ -52,46 +58,46 @@ public sealed class ResponseReader(Db db, SurveyStore store, QuestionHistory his
         yield return header.ToArray();
 
         await using var c = await db.OpenAsync(ct);
-        var reader = c.QueryUnbufferedAsync<(long ResponseID, int Version, DateTime SubmittedAt, string Culture, int? Duration, string? Email, int? Score, int? MaxScore,
-                                                   string? Q, string? O, string? R, decimal? N, string? T)>("""
-            SELECT r.ResponseID, r.Version, r.SubmittedAt, r.Culture, r.DurationSeconds, r.RespondentEmail, r.Score, r.MaxScore,
+        var rows = c.QueryUnbufferedAsync<ExportRow>("""
+            SELECT r.ResponseID, r.Version, r.SubmittedAt, r.Culture, r.DurationSeconds AS Seconds, r.RespondentEmail AS Email, r.Score, r.MaxScore,
                    a.QuestionKey, a.OptionKey, a.RowKey, a.NumberValue, a.TextValue
               FROM dbo.FormResponses r LEFT JOIN dbo.FormAnswers a ON a.ResponseID = r.ResponseID
              WHERE r.SurveyID = @surveyId
              ORDER BY r.ResponseID, a.Seq
             """, new { surveyId = survey.SurveyID }).WithCancellation(ct);
 
-        long current = -1;
-        (long Id, int Version, DateTime At, string Culture, int? Duration, string? Email, int? Score, int? Max) meta = default;
-        var answers = new Dictionary<string, List<AnswerRow>>(StringComparer.Ordinal);
-        string[] Build()
+        string[] CsvRow(ExportRow response, Dictionary<string, List<AnswerRow>> answers)
         {
-            var row = new List<string>
+            var cells = new List<string>
             {
-                meta.Id.ToString(CultureInfo.InvariantCulture), meta.At.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
-                meta.Version.ToString(CultureInfo.InvariantCulture), meta.Culture ?? "", meta.Duration?.ToString(CultureInfo.InvariantCulture) ?? "",
+                Text(response.ResponseID), response.SubmittedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                Text(response.Version), response.Culture, Text(response.Seconds),
             };
-            if (askEmail) row.Add(meta.Email ?? "");
-            if (quiz) row.Add(meta.Max is > 0 ? $"{meta.Score}/{meta.Max}" : "");
-            foreach (var q in questions)
-                row.Add(q.Versions.Contains(meta.Version) ? FormLogic.Display(q.Definition, q.Question, answers.GetValueOrDefault(q.Question.Key), culture) : "");
-            return row.ToArray();
+            if (askEmail) cells.Add(response.Email ?? "");
+            if (quiz) cells.Add(response.MaxScore is > 0 ? $"{response.Score}/{response.MaxScore}" : "");
+            cells.AddRange(questions.Select(q => q.Versions.Contains(response.Version)
+                ? FormLogic.Display(q.Definition, q.Question, answers.GetValueOrDefault(q.Question.Key), culture)
+                : ""));
+            return [.. cells];
         }
-        await foreach (var x in reader)
+
+        // Rows arrive grouped by response: collect the answers of one, and write it out when the next begins.
+        ExportRow? current = null;
+        var answers = new Dictionary<string, List<AnswerRow>>(StringComparer.Ordinal);
+        await foreach (var row in rows)
         {
-            if (x.ResponseID != current)
+            if (row.ResponseID != current?.ResponseID)
             {
-                if (current >= 0) yield return Build();
-                current = x.ResponseID;
-                meta = (x.ResponseID, x.Version, x.SubmittedAt, x.Culture, x.Duration, x.Email, x.Score, x.MaxScore);
+                if (current is not null) yield return CsvRow(current, answers);
+                current = row;
                 answers.Clear();
             }
-            if (x.Q is not null)
-            {
-                if (!answers.TryGetValue(x.Q, out var list)) answers[x.Q] = list = [];
-                list.Add(new AnswerRow(x.Q, x.O, x.R, x.N, x.T));
-            }
+            if (row.QuestionKey is not { } question) continue;
+            if (!answers.TryGetValue(question, out var list)) answers[question] = list = [];
+            list.Add(new AnswerRow(question, row.OptionKey, row.RowKey, row.NumberValue, row.TextValue));
         }
-        if (current >= 0) yield return Build();
+        if (current is not null) yield return CsvRow(current, answers);
     }
+
+    private static string Text(long? number) => number?.ToString(CultureInfo.InvariantCulture) ?? "";
 }

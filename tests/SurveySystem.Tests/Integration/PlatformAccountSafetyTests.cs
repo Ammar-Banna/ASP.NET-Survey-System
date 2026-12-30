@@ -85,7 +85,7 @@ public partial class PlatformTests
             {
                 await using var scope = App.Services.CreateAsyncScope();
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await scope.ServiceProvider.GetRequiredService<AccountService>().RegisterAsync(email(i), "Some One", Password, "en", "t");
+                await scope.ServiceProvider.GetRequiredService<AccountRegistration>().RegisterAsync(email(i), "Some One", Password, "en", "t");
                 times.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             }
             return times.Order().ElementAt(3);

@@ -18,6 +18,12 @@ public sealed class Db(IConfiguration configuration)
     /// </summary>
     public static DbString Key(string value) => new() { Value = value, IsAnsi = true, Length = 100 };
 
+    private static readonly string[] UniqueIndexes =
+    [
+        "UX_SurveyResponses_EmailNormalized", "UX_SurveyResponses_SubmissionToken", "UX_AdminUsers_NormalizedUserName", "UX_Outbox_DedupKey",
+        "UX_Accounts_EmailNormalized", "UX_FormResponses_Token", "UX_FormResponses_Dedup", "UX_Surveys_PublicId",
+    ];
+
     public async Task<SqlConnection> OpenAsync(CancellationToken ct = default)
     {
         var connection = new SqlConnection(_connectionString);
@@ -29,11 +35,7 @@ public sealed class Db(IConfiguration configuration)
     {
         indexName = null;
         if (ex.Number is not (2601 or 2627)) return false;
-        var msg = ex.Message;
-        foreach (var name in new[] { "UX_SurveyResponses_EmailNormalized", "UX_SurveyResponses_SubmissionToken", "UX_AdminUsers_NormalizedUserName", "UX_Outbox_DedupKey", "UX_Accounts_EmailNormalized", "UX_FormResponses_Token", "UX_FormResponses_Dedup", "UX_Surveys_PublicId" })
-        {
-            if (msg.Contains(name, StringComparison.Ordinal)) { indexName = name; break; }
-        }
+        indexName = UniqueIndexes.FirstOrDefault(name => ex.Message.Contains(name, StringComparison.Ordinal));
         return true;
     }
 }

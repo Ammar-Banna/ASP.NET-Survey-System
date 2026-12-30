@@ -15,7 +15,8 @@ namespace SurveySystem.Web.Pages.S;
 public enum AnswerState { Open, Closed, Unavailable, AlreadyAnswered }
 
 [RequestSizeLimit(FormsEndpoints.MaxBuilderBody)]
-public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<PlatformOptions> platform, StorageGuard storage, IDataProtectionProvider dp, ILogger<AnswerModel> logger) : PageModel
+public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<PlatformOptions> platform,
+                         StorageGuard storage, IDataProtectionProvider dp, ILogger<AnswerModel> logger) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string Id { get; set; } = "";
     public AnswerState State { get; private set; }
@@ -26,7 +27,8 @@ public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<
     public bool Owner { get; private set; }
     public int Minutes { get; private set; }
 
-    public static ITimeLimitedDataProtector DoneProtector(IDataProtectionProvider dp) => dp.CreateProtector("SurveySystem.Forms.Done.v1").ToTimeLimitedDataProtector();
+    public static ITimeLimitedDataProtector DoneProtector(IDataProtectionProvider dp) =>
+        dp.CreateProtector("SurveySystem.Forms.Done.v1").ToTimeLimitedDataProtector();
 
     private async Task<(SurveyRecord?, FormDefinition?)> LoadAsync(CancellationToken ct)
     {
@@ -47,7 +49,7 @@ public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<
     {
         if (Request.Cookies.TryGetValue(ResponseService.BrowserCookie, out var rid) && rid.Length is >= 16 and <= 64) return rid;
         if (!create) return null;
-        rid = AccountService.Base64Url(RandomNumberGenerator.GetBytes(16));
+        rid = System.Buffers.Text.Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
         Response.Cookies.Append(ResponseService.BrowserCookie, rid, new CookieOptions
         {
             HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax, MaxAge = TimeSpan.FromDays(365), IsEssential = true, Path = "/s",
@@ -80,13 +82,17 @@ public class AnswerModel(SurveyStore store, ResponseService responses, IOptions<
         RespondResult result;
         try
         {
-            result = await responses.SubmitAsync(survey, def!, Request.Form, Loc.CurrentCulture, BrowserId(create: def!.Settings.Dedup == DedupModes.Browser), ct);
+            var browser = BrowserId(create: def!.Settings.Dedup == DedupModes.Browser);
+            result = await responses.SubmitAsync(survey, def, Request.Form, Loc.CurrentCulture, browser, ct);
         }
         catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or TimeoutException)
         {
             logger.LogError(ex, "Answer submit failed: database unavailable");
-            View = new FormView { Definition = def!, Culture = Loc.CurrentCulture, Action = $"/s/{Id}", Posted = Request.Form, Token = Request.Form["token"].ToString(),
-                                  Errors = new Dictionary<string, string> { ["form"] = "Survey.Unavailable.Body" } };
+            View = new FormView
+            {
+                Definition = def!, Culture = Loc.CurrentCulture, Action = $"/s/{Id}", Posted = Request.Form, Token = Request.Form["token"].ToString(),
+                Errors = new Dictionary<string, string> { ["form"] = "Survey.Unavailable.Body" },
+            };
             Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             Response.Headers.RetryAfter = "10";
             return Page();

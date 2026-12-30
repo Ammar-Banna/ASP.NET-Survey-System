@@ -150,7 +150,8 @@ public sealed class ResultsService(Db db, QuestionHistory history, IMemoryCache 
                 break;
             case QuestionTypes.Matrix:
                 foreach (var row in q.Rows)
-                    result.Matrix[row.Key] = q.Options.ToDictionary(o => o.Key, o => picks.Where(x => x.Row == row.Key && x.Option == o.Key).Sum(x => x.N), StringComparer.Ordinal);
+                    result.Matrix[row.Key] = q.Options.ToDictionary(
+                        o => o.Key, o => picks.Where(x => x.Row == row.Key && x.Option == o.Key).Sum(x => x.N), StringComparer.Ordinal);
                 break;
             case QuestionTypes.Ranking:
                 AddRanking(result, picks, culture);

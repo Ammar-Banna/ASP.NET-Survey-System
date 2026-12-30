@@ -24,7 +24,8 @@ public sealed class OpsReport(Db db)
             SELECT CAST(CreatedAt AS DATE) AS Day, COUNT(*) AS N FROM dbo.Accounts WHERE CreatedAt >= @from GROUP BY CAST(CreatedAt AS DATE);
             SELECT CAST(CreatedAt AS DATE) AS Day, COUNT(*) AS N FROM dbo.Surveys WHERE CreatedAt >= @from GROUP BY CAST(CreatedAt AS DATE);
             SELECT CAST(SubmittedAt AS DATE) AS Day, COUNT(*) AS N FROM dbo.FormResponses WHERE SubmittedAt >= @from GROUP BY CAST(SubmittedAt AS DATE);
-            SELECT CAST(ProcessedAt AS DATE) AS Day, COUNT(*) AS N FROM dbo.OutboxMessages WHERE Status = 1 AND ProcessedAt >= @from GROUP BY CAST(ProcessedAt AS DATE);
+            SELECT CAST(ProcessedAt AS DATE) AS Day, COUNT(*) AS N FROM dbo.OutboxMessages
+             WHERE Status = 1 AND ProcessedAt >= @from GROUP BY CAST(ProcessedAt AS DATE);
             SELECT CAST(OccurredAt AS DATE) AS Day, COUNT(*) AS N FROM dbo.ErrorLog WHERE OccurredAt >= @from GROUP BY CAST(OccurredAt AS DATE);
             """, new { days = Days }, cancellationToken: ct));
         var series = new List<Dictionary<DateTime, int>>();

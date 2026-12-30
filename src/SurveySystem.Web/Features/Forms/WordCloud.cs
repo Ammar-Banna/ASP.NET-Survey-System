@@ -36,7 +36,8 @@ public static class WordCloud
                 }
             }
         }
-        var list = counts.Where(kv => kv.Value > 1 || counts.Count < 12).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(top).ToList();
+        var list = counts.Where(kv => kv.Value > 1 || counts.Count < 12)
+            .OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(top).ToList();
         if (list.Count == 0) return [];
         var max = list[0].Value;
         return list.Select(kv => new WordStat(kv.Key, kv.Value, Math.Clamp(1 + (int)Math.Round(4.0 * kv.Value / max), 1, 5))).ToList();

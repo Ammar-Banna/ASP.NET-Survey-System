@@ -2,19 +2,16 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using QRCoder;
+using SurveySystem.Web.Features.Accounts;
 using SurveySystem.Web.Features.Admin;
 
 namespace SurveySystem.Web.Pages.Admin;
 
 public class SecurityModel(AdminUserService users, AuditLog audit, IDataProtectionProvider dp) : PageModel
 {
-    private ITimeLimitedDataProtector Enrolment => dp.CreateProtector("SurveySystem.Admin.Enrolment.v1").ToTimeLimitedDataProtector();
-
     public AdminUser CurrentUser { get; private set; } = null!;
-    public string? PendingSecretToken { get; private set; }
-    public string? ManualKey { get; private set; }
-    public string? QrSvgDataUri { get; private set; }
+    /// <summary>Set while two-factor sign-in is being switched on.</summary>
+    public TwoFactorEnrolment? Enrolment { get; private set; }
     public IReadOnlyList<AuditEvent> Events { get; private set; } = [];
     public string? Message { get; private set; }
     public string? PasswordError { get; private set; }
@@ -44,15 +41,14 @@ public class SecurityModel(AdminUserService users, AuditLog audit, IDataProtecti
     public async Task<IActionResult> OnPostStartTwoFactorAsync()
     {
         await LoadAsync();
-        var secret = users.NewTotpSecret();
+        var secret = Totp.NewSecret();
         ShowEnrolment(secret);
         return Page();
     }
 
     public async Task<IActionResult> OnPostConfirmTwoFactorAsync(string? token, string? code)
     {
-        byte[]? secret = null;
-        try { secret = Enrolment.Unprotect(Convert.FromBase64String(token ?? "")); } catch { }
+        var secret = TwoFactorEnrolment.ReadSecret(dp, TwoFactorEnrolment.AdminPurpose, token);
         if (secret is null) { TwoFactorError = "Error.Form.Expired"; await LoadAsync(); return Page(); }
 
         if (!await users.EnableTwoFactorAsync(UserId, secret, code))
@@ -86,15 +82,8 @@ public class SecurityModel(AdminUserService users, AuditLog audit, IDataProtecti
         return RedirectToPage();
     }
 
-    private void ShowEnrolment(byte[] secret)
-    {
-        PendingSecretToken = Convert.ToBase64String(Enrolment.Protect(secret, TimeSpan.FromMinutes(10)));
-        ManualKey = string.Join(' ', Enumerable.Range(0, (Totp.ToBase32(secret).Length + 3) / 4).Select(i => Totp.ToBase32(secret).Skip(i * 4).Take(4)).Select(c => new string(c.ToArray())));
-        var uri = Totp.OtpAuthUri("Survey System", CurrentUser.UserName, secret);
-        using var data = QRCodeGenerator.GenerateQrCode(uri, QRCodeGenerator.ECCLevel.M);
-        var svg = new SvgQRCode(data).GetGraphic(6);
-        QrSvgDataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
-    }
+    private void ShowEnrolment(byte[] secret) =>
+        Enrolment = TwoFactorEnrolment.For(dp, TwoFactorEnrolment.AdminPurpose, CurrentUser.UserName, secret);
 
     private async Task LoadAsync()
     {

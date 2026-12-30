@@ -43,12 +43,19 @@ public sealed partial class MigrationRunner(Db db, IConfiguration configuration,
         await using var tx = (SqlTransaction)await connection.BeginTransactionAsync(ct);
 
         var lockResult = await connection.ExecuteScalarAsync<int>(
-            "DECLARE @r INT; EXEC @r = sp_getapplock @Resource='schema-migrations', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=60000; SELECT @r;",
+            """
+            DECLARE @r INT;
+            EXEC @r = sp_getapplock @Resource='schema-migrations', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=60000;
+            SELECT @r;
+            """,
             transaction: tx);
         if (lockResult < 0) throw new InvalidOperationException($"Could not acquire migration lock ({lockResult}).");
 
         await connection.ExecuteAsync(
-            "IF OBJECT_ID('dbo.SchemaVersions') IS NULL CREATE TABLE dbo.SchemaVersions (ScriptName NVARCHAR(200) NOT NULL PRIMARY KEY, AppliedAt DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME());",
+            """
+            IF OBJECT_ID('dbo.SchemaVersions') IS NULL
+              CREATE TABLE dbo.SchemaVersions (ScriptName NVARCHAR(200) NOT NULL PRIMARY KEY, AppliedAt DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME());
+            """,
             transaction: tx);
         var applied = (await connection.QueryAsync<string>("SELECT ScriptName FROM dbo.SchemaVersions", transaction: tx)).ToHashSet();
 

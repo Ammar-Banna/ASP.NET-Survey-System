@@ -8,7 +8,7 @@ using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Pages.Account;
 
-public class RegisterModel(AccountService accounts, IOptions<PlatformOptions> platform, TurnstileVerifier captcha) : PageModel
+public class RegisterModel(AccountRegistration accounts, IOptions<PlatformOptions> platform, TurnstileVerifier captcha) : PageModel
 {
     [BindProperty] public string? DisplayName { get; set; }
     [BindProperty] public string? Email { get; set; }

@@ -4,7 +4,7 @@ using SurveySystem.Web.Features.Accounts;
 
 namespace SurveySystem.Web.Pages.Account;
 
-public class ResetModel(AccountService accounts) : PageModel
+public class ResetModel(AccountRegistration accounts) : PageModel
 {
     [BindProperty(SupportsGet = true)] public string? Token { get; set; }
     [BindProperty] public string? Password { get; set; }

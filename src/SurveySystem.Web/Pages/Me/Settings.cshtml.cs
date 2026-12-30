@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using QRCoder;
 using SurveySystem.Web.Features.Accounts;
 using SurveySystem.Web.Features.Admin;
 
@@ -11,15 +10,12 @@ namespace SurveySystem.Web.Pages.Me;
 
 public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) : PageModel
 {
-    private ITimeLimitedDataProtector Enrolment => dp.CreateProtector("SurveySystem.Account.Enrolment.v1").ToTimeLimitedDataProtector();
-
     public Features.Accounts.Account Account { get; private set; } = null!;
     public string? ProfileError { get; private set; }
     public string? PasswordError { get; private set; }
     public string? TwoFactorError { get; private set; }
-    public string? PendingSecretToken { get; private set; }
-    public string? ManualKey { get; private set; }
-    public string? QrSvgDataUri { get; private set; }
+    /// <summary>Set while two-factor sign-in is being switched on.</summary>
+    public TwoFactorEnrolment? Enrolment { get; private set; }
     public bool DeleteFailed { get; private set; }
 
     private int Id => MemberSignIn.Id(User);
@@ -54,18 +50,12 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
         return Page();
     }
 
-    private void ShowEnrolment(byte[] secret)
-    {
-        PendingSecretToken = Convert.ToBase64String(Enrolment.Protect(secret, TimeSpan.FromMinutes(10)));
-        ManualKey = Totp.ToBase32(secret);
-        using var data = QRCodeGenerator.GenerateQrCode(Totp.OtpAuthUri("Survey System", Account.Email, secret), QRCodeGenerator.ECCLevel.M);
-        QrSvgDataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(new SvgQRCode(data).GetGraphic(6)));
-    }
+    private void ShowEnrolment(byte[] secret) =>
+        Enrolment = TwoFactorEnrolment.For(dp, TwoFactorEnrolment.MemberPurpose, Account.Email, secret);
 
     public async Task<IActionResult> OnPostConfirmTwoFactorAsync(string? token, string? code, CancellationToken ct)
     {
-        byte[]? secret = null;
-        try { secret = Enrolment.Unprotect(Convert.FromBase64String(token ?? "")); } catch { }
+        var secret = TwoFactorEnrolment.ReadSecret(dp, TwoFactorEnrolment.MemberPurpose, token);
         await LoadAsync(ct);
         if (secret is null) { TwoFactorError = "Error.Form.Expired"; return Page(); }
         if (!await accounts.EnableTwoFactorAsync(Id, secret, code, ct))
