@@ -13,6 +13,7 @@
   let stepping = sections.length > 1 && !hasServerErrors;
   const history = [0];
   const fieldName = (q, part) => "a." + q + (part !== undefined ? "." + part : "");
+  const isChoice = el => el.type === "radio" || el.type === "checkbox";
   const tpl = (s, ...a) => a.reduce((acc, v, i) => acc.replace("{" + i + "}", v), s || "");
 
   // ---------- unfinished answers survive a refresh and a language switch, and nothing else ----------
@@ -32,7 +33,7 @@
   if (resuming) {
     Array.from(form.elements).filter(isAnswer).forEach(el => {
       const kept = draft.answers[el.name] || [];
-      if (el.type === "radio" || el.type === "checkbox") el.checked = kept.includes(el.value);
+      if (isChoice(el)) el.checked = kept.includes(el.value);
       else el.value = kept[0] ?? "";
       if (el.type === "date") el.dispatchEvent(new Event("input"));
     });
@@ -44,9 +45,10 @@
     if (preview) return;
     const answers = {};
     Array.from(form.elements).filter(isAnswer).forEach(el => {
-      if ((el.type === "radio" || el.type === "checkbox") ? el.checked : el.value !== "") (answers[el.name] ||= []).push(el.value);
+      if (isChoice(el) ? el.checked : el.value !== "") (answers[el.name] ||= []).push(el.value);
     });
-    session.set({ answers, steps: stepping ? history : draft?.steps, token: form.elements.token.value, started: form.elements.started.value, anchor });
+    const { token, started } = form.elements;
+    session.set({ answers, steps: stepping ? history : draft?.steps, token: token.value, started: started.value, anchor });
   }
 
   // ---------- answers ----------
@@ -58,10 +60,9 @@
       case "matrix": return $$("tbody tr", q).every(tr => $$("input[type=radio]", tr).some(r => r.checked));
       case "ranking": return $$("select", q).every(s => s.value);
       case "duel": return $$("[data-duel]", q).every(f => $$("input", f).some(r => r.checked));
-      default: {
-        const inputs = $$("input, select, textarea", q).filter(i => i.name && i.name.startsWith("a."));
-        return inputs.some(i => (i.type === "radio" || i.type === "checkbox") ? i.checked : i.value.trim() !== "");
-      }
+      default: return $$("input, select, textarea", q)
+        .filter(i => i.name.startsWith("a."))
+        .some(i => isChoice(i) ? i.checked : i.value.trim() !== "");
     }
   }
   function display(key) {
@@ -82,28 +83,38 @@
   // ---------- checks for one question ----------
   // Same digits and decimal mark the server accepts.
   const toNumber = v => {
-    const s = v.trim().replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6F0).replace("٫", ".");
+    const s = v.trim()
+      .replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660)
+      .replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6F0)
+      .replace("٫", ".");
     return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
   };
+  function picksOk(q) {
+    const n = $$("input:checked", q).length, { minPicks, maxPicks } = $(".choice-list", q).dataset;
+    return !(minPicks && n < Number(minPicks)) && !(maxPicks && n > Number(maxPicks));
+  }
+  function numberOk(q) {
+    const input = $("input[name]", q), { min, max, step } = (input.closest("[data-slider]") || input).dataset;
+    const n = toNumber(input.value);
+    const steps = step ? (n - Number(min)) / Number(step) : 0;
+    return !Number.isNaN(n) && !(min && n < Number(min)) && !(max && n > Number(max)) && Math.abs(steps - Math.round(steps)) <= 1e-6;
+  }
   // What the server would refuse is said on the spot, not after the last section. Returns the message, or "".
   function problem(q) {
-    if (!answered(q)) return q.dataset.required !== "true" ? "" : ["matrix", "ranking", "duel"].includes(q.dataset.type) ? form.dataset.msgComplete : form.dataset.msgRequired;
-    if (q.dataset.type === "multi") {
-      const n = $$("input:checked", q).length, { minPicks, maxPicks } = $(".choice-list", q).dataset;
-      return (minPicks && n < Number(minPicks)) || (maxPicks && n > Number(maxPicks)) ? form.dataset.msgPicks : "";
+    const { type, required } = q.dataset, msg = form.dataset;
+    if (!answered(q)) {
+      if (required !== "true") return "";
+      return ["matrix", "ranking", "duel"].includes(type) ? msg.msgComplete : msg.msgRequired;
     }
-    if (q.dataset.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($("input", q).value.trim()) ? "" : form.dataset.msgEmail;
-    if (q.dataset.type === "number" || q.dataset.type === "slider") {
-      const input = $("input[name]", q), { min, max, step } = (input.closest("[data-slider]") || input).dataset;
-      const n = toNumber(input.value), off = step ? (n - Number(min)) / Number(step) : 0;
-      return Number.isNaN(n) || (min && n < Number(min)) || (max && n > Number(max)) || Math.abs(off - Math.round(off)) > 1e-6 ? form.dataset.msgNumber : "";
-    }
+    if (type === "multi") return picksOk(q) ? "" : msg.msgPicks;
+    if (type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($("input", q).value.trim()) ? "" : msg.msgEmail;
+    if (type === "number" || type === "slider") return numberOk(q) ? "" : msg.msgNumber;
     return "";
   }
-  function validate(q, show = true) {
+  function validate(q) {
     const message = problem(q), ok = !message;
     const err = $(".field-error", q);
-    if (show && err) {
+    if (err) {
       err.hidden = ok;
       if (!ok) err.textContent = message;
       q.setAttribute("aria-invalid", ok ? "false" : "true");
@@ -147,31 +158,40 @@
     c.setAttribute("aria-live", "polite");
     t.after(c);
     const sync = () => { const left = max - t.value.length; c.textContent = left < 200 ? String(left) : ""; };
-    t.addEventListener("input", sync); sync();
+    t.addEventListener("input", sync);
+    sync();
   });
 
   // ---------- slider: a range control on top of the plain number box ----------
   $$("[data-slider]").forEach(box => {
     const input = $("input", box);
     const range = document.createElement("input");
-    range.type = "range";
-    range.min = box.dataset.min; range.max = box.dataset.max; range.step = box.dataset.step;
-    range.className = "range";
+    const { min, max, step } = box.dataset;
+    Object.assign(range, { type: "range", className: "range", min, max, step });
     const label = document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
     if (label) range.setAttribute("aria-label", label.innerText.replace("*", "").trim());
     const out = document.createElement("output");
     out.className = "range-value";
-    const mid = (Number(box.dataset.min) + Number(box.dataset.max)) / 2;
-    const step = Number(box.dataset.step) || 1;
-    const snap = v => Math.round((v - Number(box.dataset.min)) / step) * step + Number(box.dataset.min);
-    range.value = input.value || String(snap(mid));
+    // Untouched, the handle rests on the step nearest the middle.
+    const size = Number(step) || 1;
+    const middle = Number(min) + Math.round((Number(max) - Number(min)) / 2 / size) * size;
+    range.value = input.value || String(middle);
     box.classList.toggle("is-untouched", !input.value);
     out.textContent = input.value || "—";
+    const show = value => {
+      out.textContent = value;
+      box.classList.remove("is-untouched");
+    };
     range.addEventListener("input", () => {
-      input.value = range.value; out.textContent = range.value; box.classList.remove("is-untouched");
+      input.value = range.value;
+      show(range.value);
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    input.addEventListener("input", () => { if (input.value) { range.value = input.value; out.textContent = input.value; box.classList.remove("is-untouched"); } });
+    input.addEventListener("input", () => {
+      if (!input.value) return;
+      range.value = input.value;
+      show(input.value);
+    });
     box.prepend(range, out);
     input.classList.add("range-number");
   });
@@ -180,48 +200,67 @@
   $$("[data-ranking]").forEach(list => {
     const q = list.closest("[data-q]");
     const items = () => $$(".rank-item", list);
-    const commit = () => items().forEach((li, i) => {
-      $("select", li).value = String(i + 1);
-      $(".rank-pos", li).textContent = String(i + 1);
-    });
-    const preset = items().every(li => $("select", li).value);
-    if (preset) items().sort((a, b) => Number($("select", a).value) - Number($("select", b).value)).forEach(li => list.append(li));
+    const rank = li => Number($("select", li).value);
+    const number = () => items().forEach((li, i) => { $(".rank-pos", li).textContent = String(i + 1); });
+    const commit = () => {
+      items().forEach((li, i) => { $("select", li).value = String(i + 1); });
+      number();
+    };
+    const commitAndTell = () => {
+      commit();
+      q.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const preset = items().every(rank);
+    if (preset) items().sort((a, b) => rank(a) - rank(b)).forEach(li => list.append(li));
     list.classList.add("is-enhanced");
     items().forEach(li => {
-      const pos = document.createElement("span"); pos.className = "rank-pos"; pos.setAttribute("aria-hidden", "true");
+      const pos = document.createElement("span");
+      pos.className = "rank-pos";
+      pos.setAttribute("aria-hidden", "true");
       li.prepend(pos);
       const label = $(".rank-label", li).textContent.trim();
-      const mk = (dir, text) => {
+      const moveButton = (dir, text) => {
         const b = document.createElement("button");
-        b.type = "button"; b.className = "btn btn-ghost btn-icon rank-move";
+        b.type = "button";
+        b.className = "btn btn-ghost btn-icon rank-move";
         b.setAttribute("aria-label", text + ": " + label);
         b.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-arrow-${dir}"></use></svg>`;
         b.addEventListener("click", () => {
-          const sib = dir === "up" ? li.previousElementSibling : li.nextElementSibling;
-          if (!sib) return;
-          dir === "up" ? list.insertBefore(li, sib) : list.insertBefore(sib, li);
-          commit(); b.focus();
-          q.dispatchEvent(new Event("change", { bubbles: true }));
+          const other = dir === "up" ? li.previousElementSibling : li.nextElementSibling;
+          if (!other) return;
+          if (dir === "up") other.before(li);
+          else other.after(li);
+          b.focus();
+          commitAndTell();
         });
         return b;
       };
-      const tools = document.createElement("span"); tools.className = "rank-tools";
-      tools.append(mk("up", list.dataset.up), mk("down", list.dataset.down));
+      const tools = document.createElement("span");
+      tools.className = "rank-tools";
+      tools.append(moveButton("up", list.dataset.up), moveButton("down", list.dataset.down));
       li.append(tools);
       $("select", li).tabIndex = -1;
       li.draggable = true;
     });
     let dragging = null;
-    list.addEventListener("dragstart", e => { dragging = e.target.closest(".rank-item"); dragging?.classList.add("is-dragging"); e.dataTransfer.effectAllowed = "move"; });
-    list.addEventListener("dragend", () => { dragging?.classList.remove("is-dragging"); dragging = null; commit(); q.dispatchEvent(new Event("change", { bubbles: true })); });
+    list.addEventListener("dragstart", e => {
+      dragging = e.target.closest(".rank-item");
+      dragging?.classList.add("is-dragging");
+      e.dataTransfer.effectAllowed = "move";
+    });
+    list.addEventListener("dragend", () => {
+      dragging?.classList.remove("is-dragging");
+      dragging = null;
+      commitAndTell();
+    });
     list.addEventListener("dragover", e => {
       if (!dragging) return;
       e.preventDefault();
       const after = items().find(li => li !== dragging && e.clientY < li.getBoundingClientRect().top + li.offsetHeight / 2);
-      after ? list.insertBefore(dragging, after) : list.append(dragging);
+      list.insertBefore(dragging, after ?? null);
     });
     if (preset || q.dataset.required === "true") commit();
-    else items().forEach((li, i) => { $(".rank-pos", li).textContent = String(i + 1); });
+    else number();
   });
 
   // ---------- duels: one pair at a time, then all of them for review ----------
@@ -246,16 +285,14 @@
   const label = $("[data-step-label]", form);
   const current = () => history[history.length - 1];
 
+  /** The section after this one, given its answers; -1 when it is the last. */
   function nextIndex(i) {
     const sec = sections[i];
-    for (const el of $$("[data-branch]", sec)) {
-      let go = null;
-      if (el.tagName === "SELECT") go = el.selectedOptions[0]?.dataset.goto;
-      else if (el.checked) go = el.dataset.goto;
-      if (go) return go === "end" ? -1 : sections.findIndex(s => s.dataset.section === go);
-    }
-    const n = sec.dataset.next;
-    if (n) return n === "end" ? -1 : sections.findIndex(s => s.dataset.section === n);
+    const jumps = $$("[data-branch]", sec).map(el =>
+      el.tagName === "SELECT" ? el.selectedOptions[0]?.dataset.goto : el.checked && el.dataset.goto);
+    const target = jumps.find(Boolean) || sec.dataset.next;
+    if (target === "end") return -1;
+    if (target) return sections.findIndex(s => s.dataset.section === target);
     return i + 1 < sections.length ? i + 1 : -1;
   }
 
@@ -279,13 +316,14 @@
     $("[data-step-next]", sec).hidden = last;
     $("[data-step-back]", sec).hidden = history.length === 1;
     submitRow.hidden = !last;
-    const backFinal = $("[data-step-back-final]", form);
-    if (backFinal) backFinal.hidden = true;
-    // progress: sections done so far against the longest path still possible
+    // Progress: sections done so far against the longest path still possible
     let remaining = 0, k = i;
     while ((k = nextIndex(k)) !== -1 && remaining < sections.length) remaining++;
     const total = history.length + remaining;
-    if (bar) { bar.style.transform = `scaleX(${history.length / total})`; bar.classList.toggle("is-complete", last); }
+    if (bar) {
+      bar.style.transform = `scaleX(${history.length / total})`;
+      bar.classList.toggle("is-complete", last);
+    }
     if (label) label.textContent = tpl(form.dataset.stepText, history.length, total);
   }
 
@@ -297,30 +335,39 @@
     save();
     const sec = sections[to];
     sec.classList.add("is-entering");
-    (sec.querySelector("h2") || sec).setAttribute("tabindex", "-1");
-    (sec.querySelector("h2") || sec).focus({ preventScroll: true });
+    const start = $("h2", sec) || sec;
+    start.setAttribute("tabindex", "-1");
+    start.focus({ preventScroll: true });
     sec.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
+  function back() {
+    if (history.length === 1) return;
+    history.pop();
+    refreshStep();
+    save();
+    $("h2, input, select", sections[current()])?.focus();
+  }
+
+  /** Shows every problem in the section and puts the cursor on the first. */
   function validateSection(sec) {
-    const qs = $$("[data-q]", sec);
-    const bad = qs.filter(q => !validate(q));
-    if (bad.length) {
-      const first = $("input, select, textarea, button", bad[0]);
-      first?.focus();
-      return false;
-    }
-    return true;
+    const bad = $$("[data-q]", sec).filter(q => !validate(q));
+    if (bad.length) $("input, select, textarea, button", bad[0])?.focus();
+    return !bad.length;
+  }
+  function next() {
+    if (validateSection(sections[current()])) go(nextIndex(current()));
   }
 
   if (stepping) {
     form.classList.add("is-stepping");
     // Walk the kept steps along the branching again, so a changed survey can never strand anyone.
-    if (resuming) for (const step of (draft.steps || []).slice(1)) { if (nextIndex(current()) !== step) break; history.push(step); }
-    sections.forEach(sec => {
-      $("[data-step-next]", sec)?.addEventListener("click", () => { if (validateSection(sec)) go(nextIndex(current())); });
-      $("[data-step-back]", sec)?.addEventListener("click", () => { if (history.length > 1) { history.pop(); refreshStep(); save(); sections[current()].querySelector("h2, input, select")?.focus(); } });
-    });
+    for (const step of (resuming && draft.steps || []).slice(1)) {
+      if (nextIndex(current()) !== step) break;
+      history.push(step);
+    }
+    $$("[data-step-next]", form).forEach(b => b.addEventListener("click", next));
+    $$("[data-step-back]", form).forEach(b => b.addEventListener("click", back));
     refreshStep();
   } else {
     $$(".step-actions, .form-progress", form).forEach(el => (el.hidden = true));
@@ -330,7 +377,8 @@
   // ---------- switching language: come back to the same question ----------
   if (!preview) {
     // The header and the progress pill stay on screen; a question starts below both.
-    const top = () => (document.querySelector(".site-header")?.offsetHeight || 0) + ($(".form-progress", form)?.offsetHeight || 0) + 24;
+    const height = el => el?.offsetHeight || 0;
+    const top = () => height($(".site-header")) + height($(".form-progress", form)) + 24;
     $$(".lang-switch").forEach(f => f.addEventListener("submit", () => {
       const seen = $$("[data-q]", form).find(q => q.getClientRects().length && q.getBoundingClientRect().bottom > top() + 40);
       save(scrollY > 0 && seen ? seen.dataset.q : "top");
@@ -338,7 +386,8 @@
     if (resuming && switchedLanguage) {
       save(); // the anchor is used once
       const q = draft.anchor !== "top" && questionEl(draft.anchor);
-      if (q && q.getClientRects().length) window.scrollTo({ top: q.getBoundingClientRect().top + scrollY - top(), behavior: "instant" });
+      if (q && q.getClientRects().length)
+        window.scrollTo({ top: q.getBoundingClientRect().top + scrollY - top(), behavior: "instant" });
     }
   }
 
@@ -347,21 +396,27 @@
     // Enter in a text box submits the form: before the last section it means "next".
     if (stepping && nextIndex(current()) !== -1) {
       e.preventDefault();
-      if (validateSection(sections[current()])) go(nextIndex(current()));
+      next();
       return;
     }
     if (preview) { e.preventDefault(); return; }
     const applies = stepping ? history : pathFromStart();
-    for (const sec of applies.map(i => sections[i])) {
-      if (!validateSection(sec)) {
-        e.preventDefault();
-        if (stepping && sections[current()] !== sec) { while (history.length > 1 && sections[current()] !== sec) history.pop(); refreshStep(); validateSection(sec); }
-        return;
+    const bad = applies.find(i => !validateSection(sections[i]));
+    if (bad !== undefined) {
+      e.preventDefault();
+      if (stepping && current() !== bad) {
+        history.length = history.indexOf(bad) + 1;
+        refreshStep();
+        validateSection(sections[bad]); // again, now that it can take the focus
       }
+      return;
     }
     // Answers in sections the respondent skipped are not sent at all.
-    silenced = sections.filter((_, i) => !applies.includes(i)).flatMap(s => $$("input, select, textarea", s)).filter(el => !el.disabled);
+    silenced = sections.filter((_, i) => !applies.includes(i))
+      .flatMap(s => $$("input, select, textarea", s))
+      .filter(el => !el.disabled);
     silenced.forEach(el => (el.disabled = true));
+    $("[type=submit]", submitRow)?.dispatchEvent(new Event("busy:start", { bubbles: true }));
   });
   addEventListener("pageshow", e => { if (e.persisted) silenced.forEach(el => (el.disabled = false)); });
 })();

@@ -15,7 +15,10 @@
             <label for="Email">@L["Field.Email"]</label>
             <input id="Email" name="Email" type="email" value="@Model.Email" autocomplete="email" maxlength="254" required />
         </div>
-        <button type="submit" class="btn btn-secondary" data-busy-text="@L["Account.Check.Resending"]"><span class="btn-label">@L["Account.Check.Resend"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+        <button type="submit" class="btn btn-secondary" data-busy-text="@L["Account.Check.Resending"]">
+            <span class="btn-label">@L["Account.Check.Resend"]</span>
+            <span class="btn-progress" aria-hidden="true"></span>
+        </button>
     </form>
     <p class="auth-switch"><a href="/Account/Login">@L["Account.Login.Submit"]</a></p>
 </section>

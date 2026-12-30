@@ -1,10 +1,17 @@
 @page
-@{ ViewData["Title"] = L["Terms.Title"]; }
+@{
+    ViewData["Title"] = L["Terms.Title"];
+    string[] sections =
+    [
+        "Service", "Eligibility", "Accounts", "Acceptable", "Creators", "Moderation",
+        "Limits", "Availability", "Ending", "Changes", "Contact",
+    ];
+}
 <article class="prose card">
     <h1 class="balance">@L["Terms.Title"]</h1>
     <p class="muted">@L["Terms.Updated"]</p>
     <p class="lead">@L["Terms.Lead"]</p>
-    @foreach (var section in new[] { "Service", "Eligibility", "Accounts", "Acceptable", "Creators", "Moderation", "Limits", "Availability", "Ending", "Changes", "Contact" })
+    @foreach (var section in sections)
     {
         <h2>@L[$"Terms.{section}.Title"]</h2>
         <p>@L[$"Terms.{section}.Body"]</p>

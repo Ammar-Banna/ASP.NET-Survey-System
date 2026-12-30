@@ -11,7 +11,8 @@
     var baseUrl = Survey.Value.PublicBaseUrl.TrimEnd('/');
     var description = ViewData["OgDescription"] as string is { Length: > 0 } od ? od : L["App.Description"];
     var previewTitle = ViewData["Title"] as string ?? L["App.Name"];
-    var picture = baseUrl + FileVersions.AddFileVersionToPath(Context.Request.PathBase, path.StartsWith("/s/", StringComparison.OrdinalIgnoreCase) ? "/img/share-survey.jpg" : "/img/share-home.jpg");
+    var isSurvey = path.StartsWith("/s/", StringComparison.OrdinalIgnoreCase);
+    var picture = baseUrl + FileVersions.AddFileVersionToPath(Context.Request.PathBase, isSurvey ? "/img/share-survey.jpg" : "/img/share-home.jpg");
     string Current(string p) => (p == "/" ? path is "/" or "/Index" : path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ? "page" : "false";
 }
 <!DOCTYPE html>
@@ -65,9 +66,13 @@
             @if (isMember)
             {
                 <div class="account-menu">
-                    <a class="btn btn-ghost btn-sm btn-icon" href="/Me/Settings" aria-label="@L["Settings.Title"]" title="@L["Settings.Title"]"><partial name="_Icon" model="@("settings")" /></a>
+                    <a class="btn btn-ghost btn-sm btn-icon" href="/Me/Settings" aria-label="@L["Settings.Title"]" title="@L["Settings.Title"]">
+                        <partial name="_Icon" model="@("settings")" />
+                    </a>
                     <form method="post" action="/Account/Logout" class="inline-form" asp-antiforgery="true">
-                        <button type="submit" class="btn btn-ghost btn-sm btn-icon" aria-label="@L["Nav.SignOut"]" title="@L["Nav.SignOut"]"><partial name="_Icon" model="@("logout")" /></button>
+                        <button type="submit" class="btn btn-ghost btn-sm btn-icon" aria-label="@L["Nav.SignOut"]" title="@L["Nav.SignOut"]">
+                            <partial name="_Icon" model="@("logout")" />
+                        </button>
                     </form>
                 </div>
             }
@@ -94,7 +99,13 @@
     <footer class="site-footer">
         <div class="wrap footer-inner">
             <p>© @DateTime.UtcNow.Year @L["App.Name"]</p>
-            <p><a href="/Privacy">@L["Nav.Privacy"]</a> · <a href="/Terms">@L["Nav.Terms"]</a> · <a href="/About">@L["Nav.About"]</a> · <a href="/demo">@L["Nav.Demo"]</a> · <a href="/Admin">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a></p>
+            <p>
+                <a href="/Privacy">@L["Nav.Privacy"]</a> ·
+                <a href="/Terms">@L["Nav.Terms"]</a> ·
+                <a href="/About">@L["Nav.About"]</a> ·
+                <a href="/demo">@L["Nav.Demo"]</a> ·
+                <a href="/Admin">@(isAdmin ? L["Nav.Dashboard"] : L["Nav.Admin"])</a>
+            </p>
         </div>
     </footer>
     <script src="~/js/site.js" asp-append-version="true" defer></script>

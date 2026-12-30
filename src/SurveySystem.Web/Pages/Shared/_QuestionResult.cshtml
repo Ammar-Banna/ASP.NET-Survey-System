@@ -65,7 +65,9 @@
             <p class="muted small">@L["Results.NpsScore"]</p>
         </div>
         <div class="stack-bar" role="img" aria-label="@L["Results.NpsBreakdown", nps.Detractors, nps.Passives, nps.Promoters]">
-            <span class="seg seg-det @W(100.0 * nps.Detractors / total)"></span><span class="seg seg-pas @W(100.0 * nps.Passives / total)"></span><span class="seg seg-pro @W(100.0 * nps.Promoters / total)"></span>
+            <span class="seg seg-det @W(100.0 * nps.Detractors / total)"></span>
+            <span class="seg seg-pas @W(100.0 * nps.Passives / total)"></span>
+            <span class="seg seg-pro @W(100.0 * nps.Promoters / total)"></span>
         </div>
         <ul class="legend small">
             <li><span class="key seg-det" aria-hidden="true"></span>@L["Results.Detractors"] (0–6) <strong class="tabular">@nps.Detractors</strong></li>
@@ -103,7 +105,11 @@
             <ul class="hbars compact">
                 @foreach (var d in r.Distribution)
                 {
-                    <li class="hbar"><span class="hbar-label tabular">@N(d.Value)</span><span class="hbar-track" aria-hidden="true"><span class="hbar-fill @W(100.0 * d.Count / max)"></span></span><span class="hbar-value tabular">@d.Count.ToString(ci)</span></li>
+                    <li class="hbar">
+                        <span class="hbar-label tabular">@N(d.Value)</span>
+                        <span class="hbar-track" aria-hidden="true"><span class="hbar-fill @W(100.0 * d.Count / max)"></span></span>
+                        <span class="hbar-value tabular">@d.Count.ToString(ci)</span>
+                    </li>
                 }
             </ul>
         }
@@ -112,7 +118,12 @@
     {
         <div class="table-scroll">
             <table class="data-table compact heat">
-                <thead><tr><th scope="col"><span class="visually-hidden">@L["Results.Row"]</span></th>@foreach (var o in q.Options) { <th scope="col" class="num">@def.T(o.Label, c)</th> }</tr></thead>
+                <thead>
+                    <tr>
+                        <th scope="col"><span class="visually-hidden">@L["Results.Row"]</span></th>
+                        @foreach (var o in q.Options) { <th scope="col" class="num">@def.T(o.Label, c)</th> }
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach (var row in q.Rows)
                     {

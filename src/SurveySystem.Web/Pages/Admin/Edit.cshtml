@@ -38,7 +38,11 @@
         </div>
         <div class="form-actions">
             <a class="btn btn-ghost" href="/Admin" data-back>@L["Action.Cancel"]</a>
-            <button type="submit" class="btn btn-primary" data-busy-text="@L["Action.Saving"]"><span class="btn-label">@L["Action.Save"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+            <button type="submit" class="btn btn-primary" data-busy-text="@L["Action.Saving"]">
+                <span class="btn-label">@L["Action.Save"]</span>
+                <span class="btn-progress" aria-hidden="true"></span>
+            </button>
         </div>
     </form>
 </section>
+@section Scripts { <script src="~/js/form-checks.js" asp-append-version="true" defer></script> }

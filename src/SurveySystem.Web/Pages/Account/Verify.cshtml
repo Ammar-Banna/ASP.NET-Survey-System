@@ -9,7 +9,10 @@
         <p class="lead">@L["Account.Verify.Confirm"]</p>
         <form method="post" data-busy-form>
             <input type="hidden" name="token" value="@Model.Token" />
-            <button type="submit" class="btn btn-primary btn-lg" data-busy-text="@L["Account.Verify.Busy"]"><span class="btn-label">@L["Account.Verify.Submit"]</span><span class="btn-progress" aria-hidden="true"></span></button>
+            <button type="submit" class="btn btn-primary btn-lg" data-busy-text="@L["Account.Verify.Busy"]">
+                <span class="btn-label">@L["Account.Verify.Submit"]</span>
+                <span class="btn-progress" aria-hidden="true"></span>
+            </button>
         </form>
     }
     else

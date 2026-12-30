@@ -39,7 +39,10 @@
         var view = Model.View!;
         var def = view.Definition;
         <header class="respond-head">
-            <p class="eyebrow">@L["Respond.Minutes", Model.Minutes] · @L["Respond.QuestionCount", def.AllQuestions.Count(q => q.Answerable)]@(def.Settings.Quiz ? " · " + L["Respond.QuizBadge"] : "")</p>
+            <p class="eyebrow">
+                @L["Respond.Minutes", Model.Minutes] ·
+                @L["Respond.QuestionCount", def.AllQuestions.Count(q => q.Answerable)]@(def.Settings.Quiz ? " · " + L["Respond.QuizBadge"] : "")
+            </p>
             <h1 dir="auto">@view.T(def.Title)</h1>
             @if (def.Description is { IsEmpty: false }) { <p class="lead pre-line">@view.T(def.Description)</p> }
             @if (Model.Owner) { <p class="notice notice-info small"><partial name="_Icon" model="@("info")" /><span>@L["Respond.OwnerNote"]</span></p> }

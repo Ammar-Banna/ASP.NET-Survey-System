@@ -11,7 +11,10 @@
     <div><h1>@L["Health.Title"]</h1><p class="muted">@L["Health.Lead"]</p></div>
 </header>
 <section class="stat-grid three" aria-label="@L["Health.Title"]" tabindex="0">
-    <article class="stat card"><h2 class="stat-label">@L["Health.Version"]</h2><p class="stat-value small-value tabular" dir="ltr" title="@AppVersion.Value">@AppVersion.Short(AppVersion.Value)</p></article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Health.Version"]</h2>
+        <p class="stat-value small-value tabular" dir="ltr" title="@AppVersion.Value">@AppVersion.Short(AppVersion.Value)</p>
+    </article>
     <article class="stat card @(st.Level == StorageLevel.Ok ? "" : "stat-alert")"><h2 class="stat-label">@L["Health.Storage"]</h2>
         @if (st.LimitBytes > 0)
         {
@@ -79,7 +82,10 @@
     <h2 class="section-title">@L["Health.Errors"]</h2>
     @if (Model.Errors.Count == 0)
     {
-        <div class="empty-state compact"><div class="empty-icon" aria-hidden="true"><partial name="_Icon" model="@("check-circle")" /></div><p class="muted">@L["Health.Errors.None"]</p></div>
+        <div class="empty-state compact">
+            <div class="empty-icon" aria-hidden="true"><partial name="_Icon" model="@("check-circle")" /></div>
+            <p class="muted">@L["Health.Errors.None"]</p>
+        </div>
     }
     else
     {
@@ -89,7 +95,10 @@
         {
             <li class="error-item">
                 <details class="disclosure">
-                    <summary><span class="badge badge-danger tabular nowrap">× @Formatting.Exact(e.Occurrences)</span> <span class="error-msg" dir="ltr">@e.Message</span></summary>
+                    <summary>
+                        <span class="badge badge-danger tabular nowrap">× @Formatting.Exact(e.Occurrences)</span>
+                        <span class="error-msg" dir="ltr">@e.Message</span>
+                    </summary>
                     <dl class="summary-list">
                         <div><dt>@L["Health.Err.Last"]</dt><dd class="tabular">@Formatting.DateTime(e.LastSeen)</dd></div>
                         <div><dt>@L["Health.Err.First"]</dt><dd class="tabular">@Formatting.DateTime(e.FirstSeen)</dd></div>

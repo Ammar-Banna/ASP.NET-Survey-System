@@ -1,5 +1,6 @@
 @page
 @model SurveySystem.Web.Pages.Admin.PlatformModel
+@using SurveySystem.Web.Features.Forms
 @{
     ViewData["Title"] = L["Platform.Title"];
     ViewData["NoIndex"] = true;
@@ -14,16 +15,37 @@
 {
     var st = Model.Storage;
     var full = st.Level == SurveySystem.Web.Infrastructure.StorageLevel.Full;
+    const long mb = 1024 * 1024;
+    var usedMb = st.UsedBytes / mb;
+    var limitMb = st.LimitBytes / mb;
     <div class="notice @(full ? "notice-danger" : "notice-warning")" role="alert">
         <partial name="_Icon" model="@("alert")" />
-        <p>@(full ? L["Admin.Storage.Full", st.Percent, st.UsedBytes / 1048576, st.LimitBytes / 1048576] : L["Admin.Storage.Warn", st.Percent, st.UsedBytes / 1048576, st.LimitBytes / 1048576, Model.StorageFullPercent])</p>
+        <p>
+            @(full
+                ? L["Admin.Storage.Full", st.Percent, usedMb, limitMb]
+                : L["Admin.Storage.Warn", st.Percent, usedMb, limitMb, Model.StorageFullPercent])
+        </p>
     </div>
 }
 <section class="stat-grid" aria-label="@L["Platform.Title"]" tabindex="0">
-    <article class="stat card"><h2 class="stat-label">@L["Platform.Accounts"]</h2><p class="stat-value tabular">@Formatting.Compact(s.Accounts)</p><p class="stat-sub muted">@L["Platform.Verified", s.VerifiedAccounts]</p></article>
-    <article class="stat card"><h2 class="stat-label">@L["Platform.Surveys"]</h2><p class="stat-value tabular">@Formatting.Compact(s.Surveys)</p><p class="stat-sub muted">@L["Platform.OpenSurveys", s.OpenSurveys]</p></article>
-    <article class="stat card"><h2 class="stat-label">@L["Platform.Responses"]</h2><p class="stat-value tabular">@Formatting.Compact(s.Responses)</p></article>
-    <article class="stat card @(s.OpenReports > 0 ? "stat-alert" : "")"><h2 class="stat-label">@L["Platform.OpenReports"]</h2><p class="stat-value tabular">@s.OpenReports</p></article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Platform.Accounts"]</h2>
+        <p class="stat-value tabular">@Formatting.Compact(s.Accounts)</p>
+        <p class="stat-sub muted">@L["Platform.Verified", s.VerifiedAccounts]</p>
+    </article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Platform.Surveys"]</h2>
+        <p class="stat-value tabular">@Formatting.Compact(s.Surveys)</p>
+        <p class="stat-sub muted">@L["Platform.OpenSurveys", s.OpenSurveys]</p>
+    </article>
+    <article class="stat card">
+        <h2 class="stat-label">@L["Platform.Responses"]</h2>
+        <p class="stat-value tabular">@Formatting.Compact(s.Responses)</p>
+    </article>
+    <article class="stat card @(s.OpenReports > 0 ? "stat-alert" : "")">
+        <h2 class="stat-label">@L["Platform.OpenReports"]</h2>
+        <p class="stat-value tabular">@s.OpenReports</p>
+    </article>
 </section>
 
 <section class="card" aria-labelledby="rep-title">
@@ -36,19 +58,37 @@
     {
         <div class="table-scroll">
             <table class="data-table">
-                <thead><tr><th scope="col">@L["Platform.Survey"]</th><th scope="col">@L["Report.Reason"]</th><th scope="col">@L["Platform.Owner"]</th><th scope="col">@L["Platform.When"]</th><th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th></tr></thead>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Platform.Survey"]</th>
+                        <th scope="col">@L["Report.Reason"]</th>
+                        <th scope="col">@L["Platform.Owner"]</th>
+                        <th scope="col">@L["Platform.When"]</th>
+                        <th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th>
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach (var r in Model.Reports)
                     {
                         <tr>
-                            <td><a href="/s/@r.PublicId" target="_blank" rel="noopener noreferrer">@r.Title</a>@if (r.Status == 3) { <span class="badge badge-danger">@L["Status.Suspended"]</span> }</td>
+                            <td>
+                                <a href="/s/@r.PublicId" target="_blank" rel="noopener noreferrer">@r.Title</a>
+                                @if (r.Status == SurveyStatus.Suspended) { <span class="badge badge-danger">@L["Status.Suspended"]</span> }
+                            </td>
                             <td>@L[$"Report.Reason.{r.Reason}"]@if (!string.IsNullOrEmpty(r.Details)) { <p class="small muted pre-line">@r.Details</p> }</td>
                             <td dir="ltr">@r.OwnerEmail</td>
                             <td class="tabular">@Formatting.Date(r.CreatedAt)</td>
                             <td>
                                 <div class="row-gap">
-                                    <form method="post" asp-page-handler="Suspend" asp-route-q="@Model.Q" class="inline-form"><input type="hidden" name="surveyId" value="@r.SurveyID" /><input type="hidden" name="suspend" value="true" /><button type="submit" class="btn btn-danger btn-sm">@L["Platform.Suspend"]</button></form>
-                                    <form method="post" asp-page-handler="Dismiss" asp-route-q="@Model.Q" class="inline-form"><input type="hidden" name="reportId" value="@r.ReportID" /><button type="submit" class="btn btn-ghost btn-sm">@L["Platform.Dismiss"]</button></form>
+                                    <form method="post" asp-page-handler="Suspend" asp-route-q="@Model.Q" class="inline-form">
+                                        <input type="hidden" name="surveyId" value="@r.SurveyID" />
+                                        <input type="hidden" name="suspend" value="true" />
+                                        <button type="submit" class="btn btn-danger btn-sm">@L["Platform.Suspend"]</button>
+                                    </form>
+                                    <form method="post" asp-page-handler="Dismiss" asp-route-q="@Model.Q" class="inline-form">
+                                        <input type="hidden" name="reportId" value="@r.ReportID" />
+                                        <button type="submit" class="btn btn-ghost btn-sm">@L["Platform.Dismiss"]</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
@@ -65,7 +105,14 @@
         <h2 id="sus-title" class="section-title"><partial name="_Icon" model="@("lock")" />@L["Platform.SuspendedTitle"]</h2>
         <div class="table-scroll">
             <table class="data-table">
-                <thead><tr><th scope="col">@L["Platform.Survey"]</th><th scope="col">@L["Platform.Owner"]</th><th scope="col">@L["Platform.SuspendedOn"]</th><th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th></tr></thead>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Platform.Survey"]</th>
+                        <th scope="col">@L["Platform.Owner"]</th>
+                        <th scope="col">@L["Platform.SuspendedOn"]</th>
+                        <th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th>
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach (var x in Model.Suspended)
                     {
@@ -73,7 +120,13 @@
                             <td>@x.Title</td>
                             <td dir="ltr">@x.OwnerEmail @if (x.OwnerDisabled) { <span class="badge badge-danger">@L["Platform.Disabled"]</span> }</td>
                             <td class="tabular">@Formatting.Date(x.UpdatedAt)</td>
-                            <td><form method="post" asp-page-handler="Suspend" asp-route-q="@Model.Q" class="inline-form"><input type="hidden" name="surveyId" value="@x.SurveyID" /><input type="hidden" name="suspend" value="false" /><button type="submit" class="btn btn-secondary btn-sm">@L["Platform.Restore"]</button></form></td>
+                            <td>
+                                <form method="post" asp-page-handler="Suspend" asp-route-q="@Model.Q" class="inline-form">
+                                    <input type="hidden" name="surveyId" value="@x.SurveyID" />
+                                    <input type="hidden" name="suspend" value="false" />
+                                    <button type="submit" class="btn btn-secondary btn-sm">@L["Platform.Restore"]</button>
+                                </form>
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -88,24 +141,42 @@
         <form method="get" class="row-gap" role="search">
             <label for="q" class="visually-hidden">@L["Platform.Search"]</label>
             <input id="q" name="q" type="search" value="@Model.Q" placeholder="@L["Platform.Search"]" autocomplete="off" />
-            <button type="submit" class="btn btn-secondary btn-sm"><partial name="_Icon" model="@("search")" /><span>@L["Platform.SearchButton"]</span></button>
+            <button type="submit" class="btn btn-secondary btn-sm">
+                <partial name="_Icon" model="@("search")" />
+                <span>@L["Platform.SearchButton"]</span>
+            </button>
         </form>
     </div>
     <div class="table-scroll">
         <table class="data-table">
-            <thead><tr><th scope="col">@L["Field.Email"]</th><th scope="col">@L["Account.DisplayName"]</th><th scope="col" class="num">@L["Platform.Surveys"]</th><th scope="col">@L["Platform.Joined"]</th><th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th></tr></thead>
+            <thead>
+                <tr>
+                    <th scope="col">@L["Field.Email"]</th>
+                    <th scope="col">@L["Account.DisplayName"]</th>
+                    <th scope="col" class="num">@L["Platform.Surveys"]</th>
+                    <th scope="col">@L["Platform.Joined"]</th>
+                    <th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th>
+                </tr>
+            </thead>
             <tbody>
                 @foreach (var a in Model.Accounts)
                 {
                     <tr>
-                        <td dir="ltr">@a.Email @if (!a.Verified) { <span class="badge badge-warning">@L["Platform.Unverified"]</span> } @if (a.IsDisabled) { <span class="badge badge-danger">@L["Platform.Disabled"]</span> }</td>
+                        <td dir="ltr">
+                            @a.Email
+                            @if (!a.Verified) { <span class="badge badge-warning">@L["Platform.Unverified"]</span> }
+                            @if (a.IsDisabled) { <span class="badge badge-danger">@L["Platform.Disabled"]</span> }
+                        </td>
                         <td>@a.DisplayName</td>
                         <td class="num tabular">@a.Surveys.ToString(ci)</td>
                         <td class="tabular">@Formatting.Date(a.CreatedAt)</td>
                         <td>
                             <form method="post" asp-page-handler="Disable" asp-route-q="@Model.Q" class="inline-form">
-                                <input type="hidden" name="accountId" value="@a.AccountID" /><input type="hidden" name="disable" value="@(a.IsDisabled ? "false" : "true")" />
-                                <button type="submit" class="btn @(a.IsDisabled ? "btn-secondary" : "btn-ghost btn-danger-ghost") btn-sm">@(a.IsDisabled ? L["Platform.Enable"] : L["Platform.Disable"])</button>
+                                <input type="hidden" name="accountId" value="@a.AccountID" />
+                                <input type="hidden" name="disable" value="@(a.IsDisabled ? "false" : "true")" />
+                                <button type="submit" class="btn @(a.IsDisabled ? "btn-secondary" : "btn-ghost btn-danger-ghost") btn-sm">
+                                    @(a.IsDisabled ? L["Platform.Enable"] : L["Platform.Disable"])
+                                </button>
                             </form>
                         </td>
                     </tr>

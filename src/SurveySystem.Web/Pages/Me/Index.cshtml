@@ -11,7 +11,9 @@
     <div class="notice notice-info undo-notice" role="status">
         <partial name="_Icon" model="@("trash")" />
         <p>@L["Flash.SurveyDeleted"]</p>
-        <form method="post" asp-page-handler="Restore" asp-route-id="@undoId"><button type="submit" class="btn btn-secondary btn-sm"><partial name="_Icon" model="@("refresh")" /><span>@L["Trash.Undo"]</span></button></form>
+        <form method="post" asp-page-handler="Restore" asp-route-id="@undoId">
+            <button type="submit" class="btn btn-secondary btn-sm"><partial name="_Icon" model="@("refresh")" /><span>@L["Trash.Undo"]</span></button>
+        </form>
     </div>
 }
 <partial name="_Flash" />
@@ -48,9 +50,18 @@
                 @if (s.MaxResponses is int m) { <span class="muted small">/ @m.ToString(ci)</span> }
             </p>
             <div class="survey-card-actions">
-                <a class="btn btn-secondary btn-sm" href="/Me/Surveys/@s.SurveyID/Edit"><partial name="_Icon" model="@("pencil")" /><span>@L["Me.Tab.Edit"]</span></a>
-                <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@s.SurveyID/Results"><partial name="_Icon" model="@("chart")" /><span>@L["Me.Tab.Results"]</span></a>
-                <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@s.SurveyID/Share"><partial name="_Icon" model="@("share")" /><span>@L["Me.Tab.Share"]</span></a>
+                <a class="btn btn-secondary btn-sm" href="/Me/Surveys/@s.SurveyID/Edit">
+                    <partial name="_Icon" model="@("pencil")" />
+                    <span>@L["Me.Tab.Edit"]</span>
+                </a>
+                <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@s.SurveyID/Results">
+                    <partial name="_Icon" model="@("chart")" />
+                    <span>@L["Me.Tab.Results"]</span>
+                </a>
+                <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@s.SurveyID/Share">
+                    <partial name="_Icon" model="@("share")" />
+                    <span>@L["Me.Tab.Share"]</span>
+                </a>
             </div>
         </article>
     }
@@ -86,7 +97,10 @@
                     <p class="muted small">@t.ResponseCount.ToString(ci) @L["Me.Responses"] · @L["Trash.PurgeOn", t.PurgeAt.ToString("d MMM", ci)]</p>
                 </div>
                 <form method="post" asp-page-handler="Restore" asp-route-id="@t.SurveyID">
-                    <button type="submit" class="btn btn-ghost btn-sm" aria-label="@L["Trash.RestoreNamed", t.Title]"><partial name="_Icon" model="@("refresh")" /><span>@L["Trash.Restore"]</span></button>
+                    <button type="submit" class="btn btn-ghost btn-sm" aria-label="@L["Trash.RestoreNamed", t.Title]">
+                        <partial name="_Icon" model="@("refresh")" />
+                        <span>@L["Trash.Restore"]</span>
+                    </button>
                 </form>
             </li>
         }
