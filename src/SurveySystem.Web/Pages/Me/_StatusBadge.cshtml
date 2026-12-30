@@ -3,6 +3,7 @@
 @{
     var (cls, key) = Model.Status switch
     {
+        SurveyStatus.Open when Model.CloseAt <= DateTime.UtcNow => ("badge-warning", "Status.Ended"),
         SurveyStatus.Open when !Model.AcceptsResponses(int.MaxValue) => ("badge-warning", "Status.Full"),
         SurveyStatus.Open => ("badge-success", "Status.Open"),
         SurveyStatus.Closed => ("", "Status.Closed"),

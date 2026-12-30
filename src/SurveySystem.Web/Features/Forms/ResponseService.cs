@@ -23,7 +23,8 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, S
 {
     public const string BrowserCookie = "rid";
 
-    public async Task<RespondResult> SubmitAsync(SurveyRecord survey, FormDefinition def, IFormCollection form, string culture, string? browserId, CancellationToken ct)
+    public async Task<RespondResult> SubmitAsync(SurveyRecord survey, FormDefinition def, IFormCollection form, string culture,
+                                                 string? browserId, CancellationToken ct)
     {
         var limits = platform.Value;
         if (!survey.AcceptsResponses(limits.MaxResponsesPerSurvey)) return new RespondResult(RespondOutcome.Closed);
@@ -39,7 +40,8 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, S
         {
             case DedupModes.Email:
                 email = InputRules.NormalizeEmail(form[FormLogic.EmailField]);
-                if (email is null) errors[FormLogic.EmailField] = string.IsNullOrWhiteSpace(form[FormLogic.EmailField]) ? "Error.Email.Required" : "Error.Email.Invalid";
+                if (email is null)
+                    errors[FormLogic.EmailField] = string.IsNullOrWhiteSpace(form[FormLogic.EmailField]) ? "Error.Email.Required" : "Error.Email.Invalid";
                 else dedup = DedupKey(survey.SurveyID, "email:" + InputRules.EmailKey(email));
                 break;
             case DedupModes.Browser when !string.IsNullOrEmpty(browserId):
@@ -106,10 +108,12 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, S
                 }
                 if (rows.Count > 0)
                 {
+                    // LOOP JOIN: see SurveyService.InsertAsync.
                     await c.ExecuteAsync(new CommandDefinition("""
                         INSERT INTO dbo.FormAnswers (ResponseID, Seq, SurveyID, QuestionKey, OptionKey, RowKey, NumberValue, TextValue)
                         SELECT @responseId, seq, @id, q, o, r, n, t
-                          FROM OPENJSON(@rows) WITH (seq SMALLINT, q VARCHAR(16), o VARCHAR(16), r VARCHAR(16), n DECIMAL(18,4), t NVARCHAR(2000));
+                          FROM OPENJSON(@rows) WITH (seq SMALLINT, q VARCHAR(16), o VARCHAR(16), r VARCHAR(16), n DECIMAL(18,4), t NVARCHAR(2000))
+                        OPTION (LOOP JOIN);
                         """, new { responseId, id = survey.SurveyID, rows = JsonSerializer.Serialize(rows) }, tx, cancellationToken: ct));
                 }
                 await tx.CommitAsync(ct);
@@ -128,7 +132,8 @@ public sealed class ResponseService(Db db, IOptions<PlatformOptions> platform, S
     private async Task<long?> ResponseIdByTokenAsync(Guid token, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct);
-        return await c.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT ResponseID FROM dbo.FormResponses WHERE SubmissionToken = @token", new { token }, cancellationToken: ct));
+        return await c.ExecuteScalarAsync<long?>(new CommandDefinition(
+            "SELECT ResponseID FROM dbo.FormResponses WHERE SubmissionToken = @token", new { token }, cancellationToken: ct));
     }
 
     /// <summary>Per-survey hash: the raw browser id or e-mail is never used as a key, and keys can't be linked across surveys.</summary>

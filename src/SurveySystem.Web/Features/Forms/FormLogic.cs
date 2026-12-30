@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Primitives;
-using SurveySystem.Web.Features.Survey;
 using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Web.Features.Forms;
@@ -47,8 +45,8 @@ public static partial class FormLogic
         var formatErrors = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var q in def.AllQuestions.Where(q => q.Answerable))
         {
-            var (rows, error) = ParseQuestion(q, form, limits);
-            if (rows.Count > 0) raw[q.Key] = rows;
+            var (rows, error) = AnswerParser.Parse(q, form, limits);
+            if (rows.Count > 0) raw[q.Key] = [.. rows];
             if (error is not null) formatErrors[q.Key] = error;
         }
 
@@ -59,22 +57,21 @@ public static partial class FormLogic
         {
             foreach (var q in section.Questions.Where(q => q.Answerable))
             {
-                if (formatErrors.TryGetValue(q.Key, out var fe)) { errors[q.Key] = fe; continue; }
-                if (raw.TryGetValue(q.Key, out var rows)) answers[q.Key] = rows;
-                else if (q.Required) errors[q.Key] = q.Type is QuestionTypes.Matrix or QuestionTypes.Duel or QuestionTypes.Ranking ? "Respond.Error.CompleteAll" : "Respond.Error.Required";
-                if (q.Required && answers.TryGetValue(q.Key, out var r2) && !Complete(q, r2))
-                {
-                    errors[q.Key] = "Respond.Error.CompleteAll";
-                    answers.Remove(q.Key);
-                }
+                var rows = raw.GetValueOrDefault(q.Key);
+                if (formatErrors.TryGetValue(q.Key, out var formatError)) errors[q.Key] = formatError;
+                else if (q.Required && !Complete(q, rows)) errors[q.Key] = HasParts(q) ? "Respond.Error.CompleteAll" : "Respond.Error.Required";
+                else if (rows is not null) answers[q.Key] = rows;
             }
         }
         int? score = null, max = null;
-        if (def.Settings.Quiz) { var (s, m) = Score(def, answers, visited); if (m > 0) (score, max) = (s, m); }
+        if (def.Settings.Quiz && Score(def, answers, visited) is { Max: > 0 } result) (score, max) = result;
         return new ParsedResponse(answers, errors, visited, score, max);
     }
 
-    private static bool Complete(FormQuestion q, List<AnswerRow> rows) => q.Type switch
+    /// <summary>Questions with several parts, all of which "required" asks for.</summary>
+    private static bool HasParts(FormQuestion q) => q.Type is QuestionTypes.Matrix or QuestionTypes.Duel or QuestionTypes.Ranking;
+
+    private static bool Complete(FormQuestion q, List<AnswerRow>? rows) => rows is not null && q.Type switch
     {
         QuestionTypes.Matrix => q.Rows.All(r => rows.Any(a => a.RowKey == r.Key)),
         QuestionTypes.Duel => rows.Count == DuelPairs(q).Count,
@@ -87,29 +84,24 @@ public static partial class FormLogic
     {
         var path = new List<string>();
         var index = 0;
-        var guard = 0;
-        while (index < def.Sections.Count && guard++ <= def.Sections.Count)
+        while (index < def.Sections.Count)
         {
             var section = def.Sections[index];
             path.Add(section.Key);
-            string? target = null;
-            foreach (var q in section.Questions.Where(q => QuestionTypes.CanBranch(q.Type)))
-            {
-                if (answers.TryGetValue(q.Key, out var rows) && rows.Count > 0 &&
-                    q.Options.FirstOrDefault(o => o.Key == rows[0].OptionKey)?.Goto is { } g)
-                {
-                    target = g;
-                    break;
-                }
-            }
-            target ??= section.Next;
+            var target = BranchTarget(section, answers) ?? section.Next;
             if (target == "end") break;
             var next = target is null ? index + 1 : def.Sections.FindIndex(s => s.Key == target);
-            if (next <= index) next = index + 1; // validator forbids backward jumps; stay safe anyway
+            if (next <= index) next = index + 1; // validator forbids backward jumps; moving on also guarantees an end
             index = next;
         }
         return path;
     }
+
+    /// <summary>Where the first answered option with a jump leads, or null.</summary>
+    private static string? BranchTarget(FormSection section, IReadOnlyDictionary<string, List<AnswerRow>> answers) => section.Questions
+        .Where(q => QuestionTypes.CanBranch(q.Type) && answers.TryGetValue(q.Key, out var rows) && rows.Count > 0)
+        .Select(q => q.Options.FirstOrDefault(o => o.Key == answers[q.Key][0].OptionKey)?.Goto)
+        .FirstOrDefault(target => target is not null);
 
     public static (int Score, int Max) Score(FormDefinition def, IReadOnlyDictionary<string, List<AnswerRow>> answers, IReadOnlyCollection<string> visited)
     {
@@ -134,168 +126,16 @@ public static partial class FormLogic
         return correct.SetEquals(picked);
     }
 
-    private static (List<AnswerRow> Rows, string? Error) ParseQuestion(FormQuestion q, IFormCollection form, PlatformOptions limits)
-    {
-        var rows = new List<AnswerRow>();
-        string? One() => form.TryGetValue(Field(q.Key), out var v) && !StringValues.IsNullOrEmpty(v) ? v.ToString().Trim() : null;
-        switch (q.Type)
-        {
-            case QuestionTypes.ShortText:
-            case QuestionTypes.LongText:
-            {
-                var max = q.Type == QuestionTypes.ShortText ? MaxShortText : limits.MaxTextAnswer;
-                var text = CleanText(One(), allowNewLines: q.Type == QuestionTypes.LongText);
-                if (text is null) break;
-                if (text.Length > max) return (rows, "Respond.Error.TooLong");
-                rows.Add(new AnswerRow(q.Key, Text: text));
-                break;
-            }
-            case QuestionTypes.Email:
-            {
-                var value = One();
-                if (value is null) break;
-                var email = InputRules.NormalizeEmail(value);
-                if (email is null) return (rows, "Error.Email.Invalid");
-                rows.Add(new AnswerRow(q.Key, Text: email));
-                break;
-            }
-            case QuestionTypes.Number:
-            {
-                var value = One();
-                if (value is null) break;
-                if (!TryNumber(value, out var n) || (q.Min is { } mn && n < mn) || (q.Max is { } mx && n > mx)) return (rows, "Respond.Error.Number");
-                rows.Add(new AnswerRow(q.Key, Number: n));
-                break;
-            }
-            case QuestionTypes.Date:
-            {
-                var value = One();
-                if (value is null) break;
-                if (!DateOnly.TryParseExact(DigitsToAscii(value), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) || d.Year is < 1900 or > 2200)
-                    return (rows, "Respond.Error.Date");
-                rows.Add(new AnswerRow(q.Key, Text: d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
-                break;
-            }
-            case QuestionTypes.Single:
-            case QuestionTypes.Dropdown:
-            {
-                var value = One();
-                if (value is null) break;
-                if (q.Options.All(o => o.Key != value)) return (rows, "Respond.Error.Choice");
-                rows.Add(new AnswerRow(q.Key, OptionKey: value));
-                break;
-            }
-            case QuestionTypes.Multi:
-            {
-                var values = form.TryGetValue(Field(q.Key), out var v) ? v.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct(StringComparer.Ordinal).ToList() : [];
-                if (values.Count == 0) break;
-                if (values.Any(x => q.Options.All(o => o.Key != x))) return (rows, "Respond.Error.Choice");
-                if ((q.MinPicks is { } min && values.Count < min) || (q.MaxPicks is { } max && values.Count > max)) return (rows, "Respond.Error.Picks");
-                // Store in the survey's option order so results and CSV read naturally.
-                rows.AddRange(q.Options.Where(o => values.Contains(o.Key)).Select(o => new AnswerRow(q.Key, OptionKey: o.Key)));
-                break;
-            }
-            case QuestionTypes.Scale:
-            case QuestionTypes.Rating:
-            case QuestionTypes.Emoji:
-            case QuestionTypes.Nps:
-            {
-                var value = One();
-                if (value is null) break;
-                if (!int.TryParse(DigitsToAscii(value), NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < q.RangeMin || n > q.ScaleMax)
-                    return (rows, "Respond.Error.Choice");
-                rows.Add(new AnswerRow(q.Key, Number: n));
-                break;
-            }
-            case QuestionTypes.Slider:
-            {
-                var value = One();
-                if (value is null) break;
-                if (!TryNumber(value, out var n) || n < q.SliderMin || n > q.SliderMax || (n - q.SliderMin) % q.SliderStep != 0)
-                    return (rows, "Respond.Error.Number");
-                rows.Add(new AnswerRow(q.Key, Number: n));
-                break;
-            }
-            case QuestionTypes.Matrix:
-            {
-                foreach (var r in q.Rows)
-                {
-                    if (!form.TryGetValue(Field(q.Key, r.Key), out var v) || StringValues.IsNullOrEmpty(v)) continue;
-                    var value = v.ToString();
-                    if (q.Options.All(o => o.Key != value)) return (rows, "Respond.Error.Choice");
-                    rows.Add(new AnswerRow(q.Key, OptionKey: value, RowKey: r.Key));
-                }
-                break;
-            }
-            case QuestionTypes.Ranking:
-            {
-                var ranks = new List<(FormOption Option, int Rank)>();
-                foreach (var o in q.Options)
-                {
-                    if (!form.TryGetValue(Field(q.Key, o.Key), out var v) || StringValues.IsNullOrEmpty(v)) continue;
-                    if (!int.TryParse(DigitsToAscii(v.ToString()), NumberStyles.None, CultureInfo.InvariantCulture, out var rank)) return (rows, "Respond.Error.Ranking");
-                    ranks.Add((o, rank));
-                }
-                if (ranks.Count == 0) break;
-                // A full ranking is a permutation of 1..n; anything else (ties, gaps, partial) is ambiguous.
-                if (ranks.Count != q.Options.Count || !ranks.Select(r => r.Rank).Order().SequenceEqual(Enumerable.Range(1, q.Options.Count)))
-                    return (rows, "Respond.Error.Ranking");
-                rows.AddRange(ranks.OrderBy(r => r.Rank).Select(r => new AnswerRow(q.Key, OptionKey: r.Option.Key, Number: r.Rank)));
-                break;
-            }
-            case QuestionTypes.Duel:
-            {
-                var pairs = DuelPairs(q);
-                for (var i = 0; i < pairs.Count; i++)
-                {
-                    if (!form.TryGetValue(Field(q.Key, i.ToString(CultureInfo.InvariantCulture)), out var v) || StringValues.IsNullOrEmpty(v)) continue;
-                    var winner = v.ToString();
-                    var (a, b) = pairs[i];
-                    if (winner != a.Key && winner != b.Key) return (rows, "Respond.Error.Choice");
-                    rows.Add(new AnswerRow(q.Key, OptionKey: winner, RowKey: winner == a.Key ? b.Key : a.Key, Number: i));
-                }
-                break;
-            }
-        }
-        return (rows, null);
-    }
-
-    /// <summary>Removes control and invisible formatting characters (keeps ZWNJ/ZWJ for Arabic), trims, NFC.</summary>
+    /// <summary>An answer as stored: visible characters only, NFC, trimmed. Null when nothing is left.</summary>
     public static string? CleanText(string? raw, bool allowNewLines)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
-        var sb = new StringBuilder(raw.Length);
-        foreach (var ch in raw.Normalize(NormalizationForm.FormC))
-        {
-            if (ch == '\r') continue;
-            if (ch == '\n') { sb.Append(allowNewLines ? '\n' : ' '); continue; }
-            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (cat is UnicodeCategory.Control or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned) continue;
-            if (cat is UnicodeCategory.Format && ch is not ('\u200C' or '\u200D')) continue; // bidi overrides etc.
-            sb.Append(ch);
-        }
-        var text = sb.ToString().Trim();
-        return text.Length == 0 ? null : text;
+        var text = VisibleText.Clean(allowNewLines ? raw : raw.Replace('\n', ' '), keep: "\n").Trim();
+        return text.Any(ch => ch is not ('\u200C' or '\u200D') && !char.IsWhiteSpace(ch)) ? text : null;
     }
 
-    /// <summary>
-    /// Removes the characters <see cref="CleanText"/> removes, without trimming or touching new lines,
-    /// so text being edited in the builder keeps its shape.
-    /// </summary>
-    public static string? StripInvisible(string? raw)
-    {
-        if (string.IsNullOrEmpty(raw)) return raw;
-        var sb = new StringBuilder(raw.Length);
-        foreach (var ch in raw.Normalize(NormalizationForm.FormC))
-        {
-            if (ch is '\n' or '\t') { sb.Append(ch); continue; }
-            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (cat is UnicodeCategory.Control or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned) continue;
-            if (cat is UnicodeCategory.Format && ch is not ('\u200C' or '\u200D')) continue;
-            sb.Append(ch);
-        }
-        return sb.ToString();
-    }
+    /// <summary>Like <see cref="CleanText"/> without trimming, so text being edited in the builder keeps its shape.</summary>
+    public static string? StripInvisible(string? raw) => string.IsNullOrEmpty(raw) ? raw : VisibleText.Clean(raw, keep: "\n\t");
 
     public static string DigitsToAscii(string s)
     {

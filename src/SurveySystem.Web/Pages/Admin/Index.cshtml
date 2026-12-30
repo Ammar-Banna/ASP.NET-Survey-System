@@ -49,7 +49,8 @@
         else
         {
             <p class="stat-value stat-text" title="@s.TopCountry">@s.TopCountry</p>
-            <p class="stat-sub muted tabular">@L["Stat.Responses", Formatting.Exact(s.TopCountryCount)] · @(s.Total == 0 ? "" : Math.Round(s.TopCountryCount * 100.0 / s.Total) + "%")</p>
+            var share = s.Total == 0 ? "" : Math.Round(s.TopCountryCount * 100.0 / s.Total) + "%";
+            <p class="stat-sub muted tabular">@L["Stat.Responses", Formatting.Exact(s.TopCountryCount)] · @share</p>
         }
     </article>
     <article class="stat card">
@@ -69,7 +70,8 @@
         <p class="muted small">@L["Chart.Sub"]</p>
     </div>
     <div class="chart-body">
-        <div class="bar-chart" role="img" aria-label="@L["Chart.Aria", Formatting.Exact(s.Last14Days.Sum(d => d.Count)), Formatting.Exact(peak.Count), Formatting.Date(peak.Day)]">
+        <div class="bar-chart" role="img"
+             aria-label="@L["Chart.Aria", Formatting.Exact(s.Last14Days.Sum(d => d.Count)), Formatting.Exact(peak.Count), Formatting.Date(peak.Day)]">
             @foreach (var d in s.Last14Days)
             {
                 var h = d.Count == 0 ? 0 : Math.Max(2, d.Count * 100.0 / max);
@@ -83,7 +85,11 @@
         </div>
         @if (showPeakNote)
         {
-            <p class="chart-note"><span class="note-mark" aria-hidden="true"></span>@L["Chart.PeakNote", Formatting.Date(peak.Day), Formatting.Exact(peak.Count), Math.Round(peak.Count / avg, 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)]</p>
+            var timesAverage = Math.Round(peak.Count / avg, 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            <p class="chart-note">
+                <span class="note-mark" aria-hidden="true"></span>
+                @L["Chart.PeakNote", Formatting.Date(peak.Day), Formatting.Exact(peak.Count), timesAverage]
+            </p>
         }
         else if (s.Last14Days.All(d => d.Count == 0))
         {
@@ -108,7 +114,8 @@
             <label for="q" class="visually-hidden">@L["Dash.Search"]</label>
             <div class="search-box">
                 <partial name="_Icon" model="@("search")" />
-                <input id="q" name="q" type="search" value="@Model.Search" placeholder="@L["Dash.SearchPlaceholder"]" maxlength="100" autocomplete="off" spellcheck="false" />
+                <input id="q" name="q" type="search" value="@Model.Search" placeholder="@L["Dash.SearchPlaceholder"]" maxlength="100"
+                       autocomplete="off" spellcheck="false" />
             </div>
             <button type="submit" class="btn btn-secondary btn-sm no-js-only">@L["Dash.Search"]</button>
         </form>
@@ -124,3 +131,4 @@
     </template>
     <partial name="_ResponsesTable" model="Model" />
 </section>
+@section Scripts { <script src="~/js/dashboard.js" asp-append-version="true" defer></script> }

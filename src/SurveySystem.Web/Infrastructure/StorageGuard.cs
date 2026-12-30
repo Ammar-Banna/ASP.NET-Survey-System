@@ -68,8 +68,10 @@ public sealed class StorageGuard(Db db, IOptions<PlatformOptions> options, TimeP
                     _status.Percent, used / (1024 * 1024), o.StorageLimitMb, _status.Level);
                 await alerts.RaiseAsync($"storage:{_status.Level}", $"Database {_status.Percent}% full",
                     _status.Level == StorageLevel.Full
-                        ? $"The database uses {used / (1024 * 1024)} of {o.StorageLimitMb} MB. New surveys and new answers are refused until space is freed. See docs/OPERATIONS.md, \"Database nearly full\"."
-                        : $"The database uses {used / (1024 * 1024)} of {o.StorageLimitMb} MB. At {o.StorageFullPercent}% new surveys and answers will be refused. See docs/OPERATIONS.md, \"Database nearly full\".",
+                        ? $"The database uses {used / (1024 * 1024)} of {o.StorageLimitMb} MB. " +
+                          "New surveys and new answers are refused until space is freed. See docs/OPERATIONS.md, \"Database nearly full\"."
+                        : $"The database uses {used / (1024 * 1024)} of {o.StorageLimitMb} MB. " +
+                          $"At {o.StorageFullPercent}% new surveys and answers will be refused. See docs/OPERATIONS.md, \"Database nearly full\".",
                     ct);
             }
             return _status;

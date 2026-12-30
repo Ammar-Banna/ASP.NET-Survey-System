@@ -56,7 +56,8 @@ public sealed class Showcase(Db db, SurveyStore store, Templates templates, IMem
         }
         finally
         {
-            await c.ExecuteAsync(new CommandDefinition("EXEC sp_releaseapplock @Resource = 'showcase', @LockOwner = 'Session'", cancellationToken: CancellationToken.None));
+            await c.ExecuteAsync(new CommandDefinition(
+                "EXEC sp_releaseapplock @Resource = 'showcase', @LockOwner = 'Session'", cancellationToken: CancellationToken.None));
         }
     }
 

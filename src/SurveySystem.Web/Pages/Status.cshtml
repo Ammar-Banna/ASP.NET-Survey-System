@@ -8,7 +8,9 @@
     var minutes = int.TryParse(retry, out var secs) ? Math.Max(1, (int)Math.Ceiling(secs / 60.0)) : (int?)null;
 }
 <section class="result-card card">
-    <div class="result-icon @(code == 429 ? "warning" : "neutral")" aria-hidden="true"><partial name="_Icon" model="@(code == 429 ? "alert" : "info")" /></div>
+    <div class="result-icon @(code == 429 ? "warning" : "neutral")" aria-hidden="true">
+        <partial name="_Icon" model="@(code == 429 ? "alert" : "info")" />
+    </div>
     <p class="eyebrow tabular">@code</p>
     <h1 class="balance">@L[$"Status.{key}.Title"]</h1>
     <p class="lead">@L[$"Status.{key}.Body"]</p>

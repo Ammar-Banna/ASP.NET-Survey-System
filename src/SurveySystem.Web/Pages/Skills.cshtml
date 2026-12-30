@@ -99,7 +99,8 @@ else if (Model.Errors.Count > 0)
 
             <div class="field" data-field>
                 <label for="CountryId">@L["Field.Country"] <span class="req" aria-hidden="true">*</span></label>
-                <select id="CountryId" name="Input.CountryId" required autocomplete="country" aria-invalid="@Invalid("CountryId")" aria-describedby="@Describe("CountryId")"
+                <select id="CountryId" name="Input.CountryId" required autocomplete="country"
+                        aria-invalid="@Invalid("CountryId")" aria-describedby="@Describe("CountryId")"
                         data-validate="select" data-msg-required="@L["Error.Country.Required"]">
                     <option value="">@L["Field.Choose"]</option>
                     @foreach (var co in Model.Data.Countries)
@@ -167,3 +168,4 @@ else if (Model.Errors.Count > 0)
         </div>
     </div>
 </form>
+@section Scripts { <script src="~/js/form-checks.js" asp-append-version="true" defer></script> }

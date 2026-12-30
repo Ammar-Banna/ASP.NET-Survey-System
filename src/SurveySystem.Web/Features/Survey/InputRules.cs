@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Mail;
 using System.Text;
+using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Web.Features.Survey;
 
@@ -40,28 +41,11 @@ public static class InputRules
     public static string? NormalizeName(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
-        var sb = new StringBuilder(raw.Length);
-        var lastWasSpace = false;
-        foreach (var ch in raw.Normalize(NormalizationForm.FormC).Trim())
-        {
-            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (cat is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned)
-            {
-                if (ch is '\u200C' or '\u200D') { sb.Append(ch); lastWasSpace = false; } // ZWNJ/ZWJ are legitimate in Arabic/Persian
-                continue;
-            }
-            if (char.IsWhiteSpace(ch))
-            {
-                if (!lastWasSpace) sb.Append(' ');
-                lastWasSpace = true;
-                continue;
-            }
-            if (ch is '<' or '>') return null; // names never contain markup
-            sb.Append(ch);
-            lastWasSpace = false;
-        }
-        var name = sb.ToString().Trim();
-        var letters = name.Count(char.IsLetter);
+        if (raw.Contains('<') || raw.Contains('>')) return null; // names never contain markup
+        // Hidden characters go after white space is normalised: a tab between two names is a space, not nothing.
+        var spaced = string.Join(' ', raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var name = string.Join(' ', VisibleText.Clean(spaced).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        var letters = name.EnumerateRunes().Count(Rune.IsLetter);
         if (name.Length < MinName || name.Length > MaxName || letters < MinName) return null;
         return name;
     }

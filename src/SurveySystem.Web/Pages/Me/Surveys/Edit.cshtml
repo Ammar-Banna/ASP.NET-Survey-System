@@ -24,9 +24,16 @@
     <p class="small muted builder-note">@(Model.Survey.PublishedVersion is null ? L["Builder.NoteDraft"] : L["Builder.NotePublished", Model.Survey.PublishedVersion])</p>
     <span class="badge badge-warning" data-unpublished hidden="@(!Model.HasUnpublishedChanges)">@L["Builder.Unpublished"]</span>
     <div class="builder-actions">
-        <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@Model.Survey.SurveyID/Preview" target="_blank" rel="noopener" data-preview-link><partial name="_Icon" model="@("eye")" /><span>@L["Builder.Preview"]</span></a>
+        <a class="btn btn-ghost btn-sm" href="/Me/Surveys/@Model.Survey.SurveyID/Preview" target="_blank" rel="noopener" data-preview-link>
+            <partial name="_Icon" model="@("eye")" />
+            <span>@L["Builder.Preview"]</span>
+        </a>
         <form method="post" asp-page-handler="Publish" class="inline-form" data-busy-form data-publish-form>
-            <button type="submit" class="btn btn-primary btn-sm" data-busy-text="@L["Builder.Publishing"]"><partial name="_Icon" model="@("send")" /><span class="btn-label">@(Model.Survey.PublishedVersion is null ? L["Builder.Publish"] : L["Builder.Republish"])</span><span class="btn-progress" aria-hidden="true"></span></button>
+            <button type="submit" class="btn btn-primary btn-sm" data-busy-text="@L["Builder.Publishing"]">
+                <partial name="_Icon" model="@("send")" />
+                <span class="btn-label">@(Model.Survey.PublishedVersion is null ? L["Builder.Publish"] : L["Builder.Republish"])</span>
+                <span class="btn-progress" aria-hidden="true"></span>
+            </button>
         </form>
     </div>
 </div>
@@ -34,7 +41,10 @@
 <noscript><div class="notice notice-warning"><partial name="_Icon" model="@("alert")" /><p>@L["Builder.NeedsJs"]</p></div></noscript>
 <div id="builder" class="builder" data-api="/Me/api/surveys/@Model.Survey.SurveyID/draft" data-csrf="@tokens.RequestToken" data-revision="@Model.Survey.Revision"
      data-published="@Model.PublishedJson" aria-busy="true">
-    <div class="skeleton-table" aria-hidden="true"><div class="skeleton-row"><span></span><span></span><span></span><span></span></div><div class="skeleton-row"><span></span><span></span><span></span><span></span></div></div>
+    <div class="skeleton-table" aria-hidden="true">
+        <div class="skeleton-row"><span></span><span></span><span></span><span></span></div>
+        <div class="skeleton-row"><span></span><span></span><span></span><span></span></div>
+    </div>
 </div>
 <script type="application/json" id="builder-data">@Html.Raw(Model.BootJson)</script>
 
@@ -42,11 +52,18 @@
     <h2 id="dz-title" class="section-title">@L["Builder.More"]</h2>
     <div class="danger-actions">
         <form method="post" asp-page-handler="Duplicate" class="inline-form">
-            <button type="submit" class="btn btn-secondary btn-sm"><partial name="_Icon" model="@("copy")" /><span>@L["Builder.Duplicate"]</span></button>
+            <button type="submit" class="btn btn-secondary btn-sm">
+                <partial name="_Icon" model="@("copy")" />
+                <span>@L["Builder.Duplicate"]</span>
+            </button>
         </form>
         <form method="post" asp-page-handler="Delete" class="inline-form">
             <p class="hint" id="hold-hint">@L["Builder.DeleteHint", Model.Survey.ResponseCount]</p>
-            <button type="submit" class="btn btn-danger btn-sm hold-button" data-hold-to-confirm="1200" aria-describedby="hold-hint"><span class="hold-fill" aria-hidden="true"></span><partial name="_Icon" model="@("trash")" /><span>@L["Builder.Delete"]</span></button>
+            <button type="submit" class="btn btn-danger btn-sm hold-button" data-hold-to-confirm="1200" aria-describedby="hold-hint">
+                <span class="hold-fill" aria-hidden="true"></span>
+                <partial name="_Icon" model="@("trash")" />
+                <span>@L["Builder.Delete"]</span>
+            </button>
         </form>
     </div>
 </section>

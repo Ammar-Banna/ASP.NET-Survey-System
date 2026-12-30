@@ -3,7 +3,8 @@ using SurveySystem.Web.Infrastructure;
 
 namespace SurveySystem.Web.Features.Notifications;
 
-public sealed record OutboxRow(long MessageID, string MessageType, byte Status, int Attempts, DateTime NextAttemptAt, string? LastError, DateTime CreatedAt, DateTime? ProcessedAt);
+public sealed record OutboxRow(long MessageID, string MessageType, byte Status, int Attempts, DateTime NextAttemptAt,
+                               string? LastError, DateTime CreatedAt, DateTime? ProcessedAt);
 
 public sealed record OutboxSummary(int Pending, int SentToday, int Dead, IReadOnlyList<OutboxRow> Problems);
 
@@ -21,7 +22,8 @@ public sealed class OutboxAdmin(Db db)
               FROM dbo.OutboxMessages WHERE Status = 2 OR (Status = 0 AND Attempts > 0)
              ORDER BY Status DESC, CreatedAt DESC;
             """);
-        return new OutboxSummary(await g.ReadSingleAsync<int>(), await g.ReadSingleAsync<int>(), await g.ReadSingleAsync<int>(), (await g.ReadAsync<OutboxRow>()).ToList());
+        return new OutboxSummary(await g.ReadSingleAsync<int>(), await g.ReadSingleAsync<int>(), await g.ReadSingleAsync<int>(),
+            (await g.ReadAsync<OutboxRow>()).ToList());
     }
 
     public async Task<int> RetryDeadAsync(long? messageId)

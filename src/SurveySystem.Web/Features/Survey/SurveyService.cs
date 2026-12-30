@@ -87,11 +87,6 @@ public sealed class SurveyService(Db db, LookupService lookups, IOptions<SurveyO
         }
     }
 
-    /// <summary>
-    /// Under heavy contention on the same unique key SQL Server can pick a deadlock victim (1205) instead of
-    /// reporting a duplicate (seen with 500 concurrent submissions of one e-mail). The victim's transaction was
-    /// rolled back entirely, so retrying is safe; the idempotency key keeps a retried submission from counting twice.
-    /// </summary>
     /// <summary>The e-mail is taken: either by this very form (a replay → idempotent success) or by someone else.</summary>
     private async Task<SubmitResult> AlreadyTakenAsync(ValidatedSurvey value, CancellationToken ct)
     {
@@ -105,6 +100,11 @@ public sealed class SurveyService(Db db, LookupService lookups, IOptions<SurveyO
         return new SubmitResult(SubmitOutcome.DuplicateEmail, new Dictionary<string, string> { ["Email"] = "Error.Email.Duplicate" });
     }
 
+    /// <summary>
+    /// Under heavy contention on the same unique key SQL Server can pick a deadlock victim (1205) instead of
+    /// reporting a duplicate (seen with 500 concurrent submissions of one e-mail). The victim's transaction was
+    /// rolled back entirely, so retrying is safe; the idempotency key keeps a retried submission from counting twice.
+    /// </summary>
     private async Task<int?> InsertWithDeadlockRetryAsync(ValidatedSurvey value, string culture, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
@@ -144,8 +144,13 @@ public sealed class SurveyService(Db db, LookupService lookups, IOptions<SurveyO
 
         if (value.SkillIds.Count > 0)
         {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "INSERT INTO dbo.ResponseSkills (ResponseID, SkillID) SELECT @id, CAST([value] AS INT) FROM OPENJSON(@skills);",
+            // LOOP JOIN makes the foreign-key check look up this one response. Left to choose, SQL Server scans the whole table
+            // while it is small, and then every submission waits for every other unfinished one.
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.ResponseSkills (ResponseID, SkillID)
+                SELECT @id, CAST([value] AS INT) FROM OPENJSON(@skills)
+                OPTION (LOOP JOIN);
+                """,
                 new { id, skills = JsonSerializer.Serialize(value.SkillIds) }, tx, cancellationToken: ct));
         }
 

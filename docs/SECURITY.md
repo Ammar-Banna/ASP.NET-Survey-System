@@ -6,8 +6,11 @@ This review assumes an attacker. For every threat it states whether the threat *
 
 | Surface | Who can reach it | Notes |
 |---|---|---|
-| `GET /`, `POST /` (survey) | Anyone | Antiforgery token, idempotency token, rate limit 10 submits/hour/IP, 64 KB body limit |
-| `/About`, `/Privacy`, `/Thanks`, `/Status/{code}` | Anyone | Static content |
+| `/skills` (built-in survey) | Anyone | Antiforgery token, idempotency token, rate limit 10 submits/hour/IP, 64 KB body limit |
+| `/s/{id}`, `/s/{id}/live`, `/s/{id}/report` | Anyone with the link | 60 answers/hour/IP; live results only when the owner made them public; reports 10/hour/IP |
+| `/Account/*` | Anyone | Sign-up, confirmation, reset 10/hour/IP; sign-in 10/15 min/IP with lockout; optional CAPTCHA on sign-up |
+| `/Me/*`, `/Me/api/*` | Signed-in members | Every query is scoped to the owner; antiforgery on the JSON API |
+| `/`, `/About`, `/Privacy`, `/Terms`, `/Thanks`, `/Status/{code}` | Anyone | Static content |
 | `POST /culture` | Anyone | Sets the language cookie; `returnUrl` must be local |
 | `/Admin/Login`, `/Admin/TwoFactor` | Anyone | Rate limit 10/15 min/IP, account lockout, constant-time failure path |
 | `/Admin/*`, `GET /Admin/Export` | Signed-in admins | Cookie auth, security-stamp check on every request, audit log |
@@ -25,14 +28,14 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 
 | Threat | Applies? | Fix | Proof | Residual risk |
 |---|---|---|---|---|
-| **HTTP/2 Rapid Reset** (CVE-2023-44487) | Yes, if HTTP/2 reaches Kestrel | Kestrel on .NET 10 is patched; `MaxStreamsPerConnection = 100`; header timeout 15 s; in production TLS/HTTP2 terminates at the LB/edge | Config in `Program.cs` (Kestrel limits) | Volumetric DDoS needs an edge/CDN with DDoS protection; an app cannot absorb it |
+| **HTTP/2 Rapid Reset** (CVE-2023-44487) | Yes, if HTTP/2 reaches Kestrel | Kestrel on .NET 10 is patched; `MaxStreamsPerConnection = 100`; header timeout 15 s; in production TLS/HTTP2 terminates at the LB/edge | Kestrel limits in `Startup/Pipeline.cs` | Volumetric DDoS needs an edge/CDN with DDoS protection; an app cannot absorb it |
 | **Request smuggling** (CL.TE / TE.CL) | Yes, with a proxy in front | Kestrel rejects requests with both `Content-Length` and `Transfer-Encoding`; Caddy normalises requests; only one hop is trusted | Kestrel built-in behaviour; `ForwardLimit = 1` | Re-check if another proxy layer is added |
 | **Cache poisoning** | Yes, with a CDN | HTML is `Cache-Control: no-cache, no-store`; only fingerprinted static files are cacheable (`immutable`, 1 year); links in e-mails use the configured `Survey:PublicBaseUrl`, never the `Host` header; `X-Forwarded-Host` is **not** trusted | `Security_headers_and_no_store_on_pages`; verified on the production image: `site.<hash>.css` → `max-age=31536000, immutable`, Brotli | Set `AllowedHosts` to the real domain in production (default `*`) |
 | **Spoofed IP headers to dodge rate limits** | Yes | `X-Forwarded-For` honoured only from configured `KnownProxies`/`KnownNetworks`; Caddy overwrites client-sent XFF | `Submissions_beyond_the_limit_get_429_with_retry_after_and_spoofed_ips_do_not_help` | Limits are per instance (see "Rate limits" below) |
 | **ReDoS** | Low | No user input is matched with backtracking regexes; e-mail validation is a linear scan; the only regex (`GO` splitter for migrations) has a timeout and runs on embedded files | `Email_check_is_linear_on_hostile_input` | None known |
 | **Clickjacking / MIME sniffing / referrer leaks** | Yes | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` locked down, COOP/CORP same-origin | `Security_headers_and_no_store_on_pages`, E2E `static pages, 404 and security headers` | — |
 | **XSS** | Yes (admins view user input) | Razor encodes all output; strict CSP with no inline scripts or styles (`script-src 'self'; style-src 'self'`); chart heights use classes, not inline styles; live search swaps in server-rendered, encoded HTML only | `Stored_xss_in_a_response_is_rendered_inert_in_the_dashboard` | — |
-| **CSRF** | Yes | Antiforgery on every POST (forms + language switch + logout); `SameSite=Strict` cookies | `Post_without_antiforgery_token_is_rejected` | — |
+| **CSRF** | Yes | Antiforgery on every POST (forms + language switch + logout); the antiforgery cookie is `SameSite=Strict`, the sign-in cookie `Lax` (a link in an e-mail opens signed in; cross-site POSTs carry no cookie) | `Post_without_antiforgery_token_is_rejected` | — |
 | **Open redirect** | Yes (`/culture?returnUrl=`) | Only local URLs accepted, otherwise `/` | `Culture_switch_refuses_open_redirects` | — |
 | **CSV/formula injection** in exports | Yes | Cells starting with `= + - @ \t \r` are prefixed; UTF-8 BOM | `Csv_neutralises_formulas`, `Csv_export_escapes_formulas_and_includes_bom` | — |
 
@@ -46,7 +49,7 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 | **2FA code replay** | Yes | RFC 6238 TOTP; the last accepted time-step is stored and advanced with an atomic compare-and-set, so a code works once | `Two_factor_is_required_and_codes_cannot_be_replayed`, `Totp_matches_rfc_vectors` | — |
 | **2FA brute force** (incl. "many guesses in one request" à la GraphQL aliases) | Yes (the GraphQL vector itself does not exist) | One code per request; wrong codes count toward the same lockout; login rate limit applies to `/Admin/TwoFactor`; the pending-2FA cookie expires in 5 minutes | `Two_factor_is_required_and_codes_cannot_be_replayed` | — |
 | **Timing attacks** (user enumeration, token compare) | Yes | Unknown users still run a full PBKDF2 verify against a dummy hash; generic error text; `FixedTimeEquals` for TOTP codes and the metrics token | `Login_succeeds_and_failure_message_does_not_reveal_which_part_was_wrong` | Network jitter hides the rest |
-| **Session theft / stale sessions** | Yes | `HttpOnly`, `Secure` (`__Host-` prefix in production), `SameSite=Strict`, 30 min sliding; security stamp checked on every request, so a password change, 2FA change or CLI reset signs out every other session | `Changing_password_signs_out_other_sessions` | — |
+| **Session theft / stale sessions** | Yes | `HttpOnly`, `Secure` (`__Host-` prefix in production), `SameSite=Lax`, 30 min sliding; security stamp checked on every request, so a password change, 2FA change or CLI reset signs out every other session | `Changing_password_signs_out_other_sessions` | — |
 | **Password storage** | Yes | ASP.NET Core Identity `PasswordHasher` (PBKDF2-HMAC-SHA512, salted, 100k iterations) | `Passwords_are_hashed_never_stored_in_plain_text` | Login is CPU-bound (≈ 22/s on 2×1 CPU, see load report). A distributed attacker could use it to burn CPU; the edge should rate-limit `/Admin/*` globally |
 | **Insecure randomness** (`Math.random` etc.) | Yes | TOTP secrets: `RandomNumberGenerator` (160 bits). Cookies/tokens: Data Protection. No security value comes from `Math.random`; the builder's question keys (not secrets, validated by the server) use `crypto.getRandomValues` since 2026-12-21 | `Totp_secret_uses_csprng_and_is_160_bits` | The survey idempotency token is a `Guid` v4; it is not a secret (guessing one only makes *your own* post count as a replay) |
 | **Padding oracle** | Low | Data Protection uses authenticated encryption (AES-256-CBC + HMAC-SHA256, encrypt-then-MAC); tampered cookies are rejected before decryption output is used | Framework guarantee | — |
@@ -67,7 +70,7 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 
 | Threat | Why not | Guard to keep it that way |
 |---|---|---|
-| **Prototype pollution** | The browser JS never merges untrusted objects; `JSON.parse` only reads values the same script wrote to `sessionStorage` | Keep `Object.assign`/deep-merge of untrusted input out of `site.js` |
+| **Prototype pollution** | The browser JS never merges untrusted objects; `JSON.parse` only reads values the same script wrote to `sessionStorage` | Keep `Object.assign`/deep-merge of untrusted input out of the scripts in `wwwroot/js` |
 | **SSTI** | Razor views are compiled at build time; user input is only ever data, never a template | Never pass user input to a template engine at runtime |
 | **XXE** | No XML is accepted from users. The only XML is the Data Protection key ring, written by the app itself; .NET's `XmlReader` prohibits DTDs by default | — |
 | **WebSocket hijacking** | No WebSockets or SignalR | If added: check `Origin`, authenticate the handshake, validate each message, rate-limit messages |
@@ -85,11 +88,15 @@ There is **no** public JSON API, GraphQL, WebSocket, file upload, XML input, SAM
 
 ## Rate limits
 
+An IPv6 client counts by its /64 network, so one subscriber cannot use a fresh address per request.
+
 | Policy | Limit (per IP, per instance) | Answer when exceeded |
 |---|---|---|
 | General | 300 requests/min | `429` + `Retry-After` + localised page |
 | Survey submit | 10/hour | same |
-| Admin login + 2FA | 10 per 15 min | same |
+| Sign-in, 2FA codes, and forms that check a password while signed in | 10 per 15 min | same |
+| Sign-up, confirmation, reset, reports | 10/hour | same |
+| Answers to member surveys | 60/hour | same |
 
 Counters live in each instance's memory. With N instances behind the LB an IP can get up to N× the limit. That is acceptable for 2–3 instances. For more, move the limits to the edge (Cloudflare/Front Door/AWS WAF rate rules) or to a shared store. University networks put many people behind one NAT IP; if that bites, raise `RateLimiting:SubmitPerHour` (config only).
 
@@ -111,7 +118,7 @@ Counters live in each instance's memory. With N instances behind the LB an IP ca
 | Phishing or abusive surveys | Report link on every survey (rate limited); moderators can suspend a survey or disable an account, which signs it out everywhere; moderators never see answers | `Reports_reach_the_moderator_who_can_suspend_the_survey` |
 | Sign-up spam | Honeypot field, `account` rate limit (10/hour/IP), unverified accounts deleted after 7 days, registration kill switch | — |
 
-Residual: a determined spammer with many IPs can still create unverified accounts (they expire); add a CAPTCHA (e.g. Cloudflare Turnstile) when moving to Cloudflare.
+Residual: a determined spammer with many IPs can still create unverified accounts (they expire); the built-in Turnstile check on sign-up stops most of it once its keys are set.
 
 ## Pre-launch attacker review (2026-12-21)
 
@@ -124,7 +131,7 @@ A second pass, done as an attacker would, before the MonsterASP launch.
 | **Truncation collisions** on member e-mail | Not exploitable | Over-long addresses are refused (422), never cut to the column size | `Overlong_email_is_refused_not_truncated` | — |
 | **Server file disclosure** (`appsettings.Production.json`, `web.config`, `.git`) | Not exploitable | Only `wwwroot` is served | `Server_files_are_not_served` | The host's own IIS handlers; production keeps secrets only in that one settings file |
 | **Secrets in error pages** | Not exploitable | Production error page is generic; exception text goes to the log only | `Errors_show_no_stack_trace_or_secret` | — |
-| **Large bodies under IIS** | Kestrel's 64 KB body limit does not apply under IIS in-process hosting (IIS allows 30 MB) | The same 64 KB limit is set per request through `IHttpMaxRequestBodySizeFeature`, whatever the server | Code in `Program.cs` | — |
+| **Large bodies under IIS** | Kestrel's 64 KB body limit does not apply under IIS in-process hosting (IIS allows 30 MB) | The same 64 KB limit is set per request through `IHttpMaxRequestBodySizeFeature`, whatever the server | Code in `Startup/Pipeline.cs` | — |
 | **Template injection** through `{{q:key}}` piping | Not exploitable | Text is HTML-encoded first; only `{{q:[a-z0-9_]{1,16}}}` becomes an inert placeholder | `Piped_text_is_encoded_before_placeholders_are_added` | — |
 | **Prototype pollution, XXE, WebSockets, RLS bypass** | Do not apply | No JSON merge into JS objects from users, no XML input, no WebSockets, no BaaS row-level security (ownership is checked in every SQL statement and tested as IDOR) | IDOR tests in `PlatformTests` | — |
 

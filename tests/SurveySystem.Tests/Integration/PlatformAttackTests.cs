@@ -1,7 +1,8 @@
 using System.Net;
+using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using SurveySystem.Tests.Infrastructure;
-using SurveySystem.Web.Features.Accounts;
+using SurveySystem.Web.Features.Notifications;
 
 namespace SurveySystem.Tests.Integration;
 
@@ -28,8 +29,13 @@ public partial class PlatformTests
         var link = await MailLinkAsync("victim@example.com", "password-reset");
         Assert.StartsWith("/Account/Reset?token=", link);
         Assert.DoesNotContain("evil", link);
-        var accounts = App.Services.GetRequiredService<AccountService>();
-        Assert.Equal("https://survey.example.com" + link, accounts.PublicUrl(link));
+        // The address of the site is added when the mail is written, from the settings and never from the request.
+        await using var c = await App.DbAsync();
+        var queued = await c.QuerySingleAsync<QueuedMessage>("""
+            SELECT TOP 1 MessageID, MessageType, Payload, Attempts, CAST(DedupKey AS NVARCHAR(200)) AS DedupKey
+              FROM dbo.OutboxMessages WHERE MessageType = 'password-reset' ORDER BY MessageID DESC
+            """);
+        Assert.Contains("https://survey.example.com" + link, App.Services.GetRequiredService<MailComposer>().Compose(queued).TextBody);
     }
 
     [Fact]

@@ -46,7 +46,11 @@
                 @foreach (var item in Model.Review)
                 {
                     <li class="review-item @(item.Correct ? "is-correct" : "is-wrong")">
-                        <p class="review-q"><partial name="_Icon" model="@(item.Correct ? "check-circle" : "x")" /><span class="visually-hidden">@(item.Correct ? L["Respond.Correct"] : L["Respond.Wrong"])</span> @def.T(item.Question.Title, c)</p>
+                        <p class="review-q">
+                            <partial name="_Icon" model="@(item.Correct ? "check-circle" : "x")" />
+                            <span class="visually-hidden">@(item.Correct ? L["Respond.Correct"] : L["Respond.Wrong"])</span>
+                            @def.T(item.Question.Title, c)
+                        </p>
                         <p class="small"><span class="muted">@L["Respond.YourAnswer"]</span> @(item.Yours.Length > 0 ? item.Yours : "—")</p>
                         @if (!item.Correct) { <p class="small"><span class="muted">@L["Respond.CorrectAnswer"]</span> @item.Right</p> }
                         @if (item.Question.Explanation is { IsEmpty: false } ex) { <p class="small review-why">@def.T(ex, c)</p> }

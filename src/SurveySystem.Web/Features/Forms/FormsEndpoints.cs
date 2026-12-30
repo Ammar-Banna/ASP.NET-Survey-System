@@ -47,7 +47,7 @@ public static class FormsEndpoints
             };
         }).WithMetadata(new RequestSizeLimitAttribute(MaxBuilderBody));
 
-        app.MapGet("/Me/Surveys/{id:int}/export", async (int id, HttpContext ctx, SurveyStore store, ResultsService results) =>
+        app.MapGet("/Me/Surveys/{id:int}/export", async (int id, HttpContext ctx, SurveyStore store, ResponseReader responses) =>
         {
             var survey = await store.GetAsync(MemberSignIn.Id(ctx.User), id, ctx.RequestAborted);
             if (survey is null) return Results.NotFound();
@@ -55,7 +55,7 @@ public static class FormsEndpoints
             ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"survey-{survey.PublicId}-{DateTime.UtcNow:yyyy-MM-dd}.csv\"";
             ctx.Response.Headers.CacheControl = "no-store";
             await using var writer = new StreamWriter(ctx.Response.Body, Csv.Encoding);
-            await foreach (var row in results.CsvRowsAsync(survey, Loc.CurrentCulture, ctx.RequestAborted))
+            await foreach (var row in responses.CsvRowsAsync(survey, Loc.CurrentCulture, ctx.RequestAborted))
                 await writer.WriteAsync(Csv.Line(row));
             return Results.Empty;
         }).RequireAuthorization(Kinds.MemberPolicy);

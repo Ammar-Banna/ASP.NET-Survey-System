@@ -13,13 +13,14 @@ public static class Formatting
     /// <summary>Compact numbers: 950, 1.2K, 12K, 3.4M — no fractions that carry no information.</summary>
     public static string Compact(long n)
     {
-        static string F(double v, string unit) => (v >= 10 ? Math.Round(v).ToString("0", CultureInfo.InvariantCulture) : v.ToString("0.#", CultureInfo.InvariantCulture)) + unit;
+        static string F(double v, string unit) =>
+            (v >= 10 ? Math.Round(v) : v).ToString("0.#", CultureInfo.InvariantCulture) + unit;
         var abs = Math.Abs(n);
         return abs switch
         {
             < 1_000 => n.ToString("N0", CultureInfo.InvariantCulture),
-            < 1_000_000 => F(n / 1_000d, "K"),
-            < 1_000_000_000 => F(n / 1_000_000d, "M"),
+            < 999_500 => F(n / 1_000d, "K"),
+            < 999_500_000 => F(n / 1_000_000d, "M"),
             _ => F(n / 1_000_000_000d, "B"),
         };
     }

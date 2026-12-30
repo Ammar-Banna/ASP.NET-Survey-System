@@ -25,6 +25,9 @@ public sealed class AuditLog(Db db, ILogger<AuditLog> logger)
     public async Task<IReadOnlyList<AuditEvent>> RecentAsync(int take = 50)
     {
         await using var c = await db.OpenAsync();
-        return (await c.QueryAsync<AuditEvent>("SELECT TOP (@take) EventID, OccurredAt, UserName, Action, TargetID, Detail FROM dbo.AuditEvents ORDER BY OccurredAt DESC, EventID DESC", new { take })).ToList();
+        return (await c.QueryAsync<AuditEvent>("""
+            SELECT TOP (@take) EventID, OccurredAt, UserName, Action, TargetID, Detail
+              FROM dbo.AuditEvents ORDER BY OccurredAt DESC, EventID DESC
+            """, new { take })).ToList();
     }
 }

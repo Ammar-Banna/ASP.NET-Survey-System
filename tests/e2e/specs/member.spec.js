@@ -1,21 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { expectAccessible, expectNoHorizontalOverflow, unique } = require("./helpers");
-
-const MAILPIT = process.env.MAILPIT_URL || "http://localhost:8025";
-const PASSWORD = "Purple-Monkey-Dish-42";
-
-async function verificationLink(request, email) {
-  for (let i = 0; i < 30; i++) {
-    const found = await (await request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent("to:" + email)}`)).json();
-    if (found.messages && found.messages.length) {
-      const message = await (await request.get(`${MAILPIT}/api/v1/message/${found.messages[0].ID}`)).json();
-      const m = (message.Text || "").match(/\/Account\/Verify\?token=[^\s]+/);
-      if (m) return m[0];
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  throw new Error("no verification mail for " + email);
-}
+const { expectAccessible, expectNoHorizontalOverflow, signUp } = require("./helpers");
 
 async function scan(page, label) {
   await expectAccessible(page, label);
@@ -25,20 +9,7 @@ async function scan(page, label) {
 test.describe("member", () => {
   test("every signed-in page is accessible in both languages, including the trash and its undo", async ({ page, request }) => {
     test.setTimeout(120_000);
-    const email = `member.${unique()}@example.com`;
-
-    await page.goto("/Account/Register");
-    await page.locator("#DisplayName").fill("Axe Member");
-    await page.locator("#Email").fill(email);
-    await page.locator('input[name="Password"]').fill(PASSWORD);
-    await page.locator('input[name="ConfirmPassword"]').fill(PASSWORD);
-    await page.locator("#AcceptTerms").check();
-    await page.locator('form:has(#Email) button[type="submit"]').click();
-    await expect(page).toHaveURL(/Account\/(CheckEmail|Registered|Login)|Me/);
-
-    await page.goto(await verificationLink(request, email));
-    await page.locator('form button[type="submit"]').last().click();
-    await expect(page).toHaveURL(/\/Me/);
+    await signUp(page, request);
     await scan(page, "member home (welcome)");
 
     await page.goto("/Me/New");

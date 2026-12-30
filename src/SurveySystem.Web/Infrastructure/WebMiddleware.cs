@@ -39,9 +39,15 @@ public static class WebMiddleware
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Request");
         // Every log line written while handling the request carries the release, so errors map to a deploy.
         using var scope = logger.BeginScope(new Dictionary<string, object> { ["AppVersion"] = AppVersion.Value });
+        var failed = false;
         try
         {
             await next();
+        }
+        catch
+        {
+            failed = true; // the error page sets the status later; until then it still says 200
+            throw;
         }
         finally
         {
@@ -49,9 +55,10 @@ public static class WebMiddleware
             if (!path.StartsWith("/health", StringComparison.Ordinal) && !path.StartsWith("/metrics", StringComparison.Ordinal))
             {
                 var endpoint = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? path;
-                var level = context.Response.StatusCode >= 500 ? LogLevel.Error : sw.ElapsedMilliseconds > 1000 ? LogLevel.Warning : LogLevel.Information;
+                var status = failed ? StatusCodes.Status500InternalServerError : context.Response.StatusCode;
+                var level = status >= 500 ? LogLevel.Error : sw.ElapsedMilliseconds > 1000 ? LogLevel.Warning : LogLevel.Information;
                 logger.Log(level, "HTTP {Method} {Route} -> {StatusCode} in {ElapsedMs} ms",
-                    context.Request.Method, endpoint, context.Response.StatusCode, sw.ElapsedMilliseconds);
+                    context.Request.Method, endpoint, status, sw.ElapsedMilliseconds);
             }
         }
     });

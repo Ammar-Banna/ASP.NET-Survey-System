@@ -8,7 +8,12 @@
 <partial name="_SurveyNav" model="s" />
 <div class="list-head">
     <h2 class="section-title">@L["Me.Tab.Responses"] <span class="muted tabular">(@Model.Total.ToString(ci))</span></h2>
-    @if (Model.Total > 0) { <a class="btn btn-secondary btn-sm" href="/Me/Surveys/@s.SurveyID/export" download><partial name="_Icon" model="@("download")" /><span>@L["Dash.Export"]</span></a> }
+    @if (Model.Total > 0)
+    {
+        <a class="btn btn-secondary btn-sm" href="/Me/Surveys/@s.SurveyID/export" download>
+            <partial name="_Icon" model="@("download")" /><span>@L["Dash.Export"]</span>
+        </a>
+    }
 </div>
 @if (Model.Items.Count == 0)
 {
@@ -35,7 +40,11 @@ else
                     <form method="post" asp-page-handler="Delete" class="inline-form">
                         <input type="hidden" name="responseId" value="@r.ResponseID" />
                         <input type="hidden" name="p" value="@Model.PageNumber" />
-                        <button type="submit" class="btn btn-ghost btn-sm btn-danger-ghost hold-button" data-hold-to-confirm="900" aria-label="@L["Responses.Delete", r.ResponseID]" title="@L["Responses.DeleteHold"]"><span class="hold-fill" aria-hidden="true"></span><partial name="_Icon" model="@("trash")" /></button>
+                        <button type="submit" class="btn btn-ghost btn-sm btn-danger-ghost hold-button" data-hold-to-confirm="900"
+                                aria-label="@L["Responses.Delete", r.ResponseID]" title="@L["Responses.DeleteHold"]">
+                            <span class="hold-fill" aria-hidden="true"></span>
+                            <partial name="_Icon" model="@("trash")" />
+                        </button>
                     </form>
                 </header>
                 <dl class="summary-list">

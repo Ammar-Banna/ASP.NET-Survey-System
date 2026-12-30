@@ -24,7 +24,9 @@ public class ShareModel(SurveyStore store, IOptions<SurveyOptions> options, IOpt
     {
         if (!await LoadAsync(id, ct)) return NotFound();
         await Store.SetOpenAsync(OwnerId, id, open, ct);
-        TempData["Flash"] = open ? "Flash.Reopened" : "Flash.Closed";
+        if (open && (await Store.GetAsync(OwnerId, id, ct))?.AcceptsResponses(PlatformMax) != true)
+            TempData["FlashError"] = "Flash.StillClosed"; // switched on, but the close date or the limit still stops answers
+        else TempData["Flash"] = open ? "Flash.Reopened" : "Flash.Closed";
         return Redirect($"/Me/Surveys/{id}/Share");
     }
 
@@ -33,8 +35,15 @@ public class ShareModel(SurveyStore store, IOptions<SurveyOptions> options, IOpt
     {
         if (!await LoadAsync(id, ct)) return NotFound();
         DateTime? closeUtc = null;
-        if (!string.IsNullOrWhiteSpace(closeAt) &&
-            DateTime.TryParseExact(closeAt, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        DateTime local = default;
+        var badDate = !string.IsNullOrWhiteSpace(closeAt) &&
+            !DateTime.TryParseExact(closeAt, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out local);
+        if (badDate || !ModelState.IsValid)
+        {
+            TempData["FlashError"] = "Flash.SettingsInvalid"; // keep the old limits rather than quietly removing them
+            return Redirect($"/Me/Surveys/{id}/Share");
+        }
+        if (!string.IsNullOrWhiteSpace(closeAt))
             closeUtc = DateTime.SpecifyKind(local.AddMinutes(Math.Clamp(offset, -840, 840)), DateTimeKind.Utc);
         await Store.UpdateSettingsAsync(OwnerId, id, maxResponses, closeUtc, publicResults, ct);
         TempData["Flash"] = "Flash.SettingsSaved";

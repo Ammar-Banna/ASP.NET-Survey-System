@@ -28,7 +28,8 @@ public static class Totp
     public static long? Verify(byte[] secret, string? code, DateTimeOffset now)
     {
         if (code is null) return null;
-        code = new string(code.Where(char.IsDigit).ToArray());
+        // Arabic-Indic and other digits count as their value: Arabic keyboards type them by default.
+        code = string.Concat(code.Where(char.IsDigit).Select(d => (int)char.GetNumericValue(d)));
         if (code.Length != 6) return null;
         var current = CurrentStep(now);
         long? match = null;
@@ -55,5 +56,6 @@ public static class Totp
     }
 
     public static string OtpAuthUri(string issuer, string account, byte[] secret) =>
-        $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(account)}?secret={ToBase32(secret)}&issuer={Uri.EscapeDataString(issuer)}&digits=6&period=30";
+        $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(account)}" +
+        $"?secret={ToBase32(secret)}&issuer={Uri.EscapeDataString(issuer)}&digits=6&period=30";
 }

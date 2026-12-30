@@ -2,6 +2,7 @@ using System.Text;
 using Dapper;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using SurveySystem.Web.Infrastructure;
 
@@ -20,14 +21,16 @@ public sealed record LoginResult(LoginOutcome Outcome, AdminUser? User = null);
 /// constant work for unknown users (no username enumeration by timing),
 /// ASCII-only usernames (no Unicode look-alike/homoglyph accounts), TOTP with replay protection.
 /// </summary>
-public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtection, IOptions<SecurityOptions> security, AppMetrics metrics, ILogger<AdminUserService> logger)
+public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtection, IOptions<SecurityOptions> security,
+                                     AppMetrics metrics, ILogger<AdminUserService> logger)
 {
     public const int MinPasswordLength = 12;
     public const int MaxPasswordLength = 128;
     private static readonly PasswordHasher<AdminUser> Hasher = new();
     private static readonly AdminUser Dummy = new(0, "dummy", Hasher.HashPassword(null!, "dummy-password-for-timing"), Guid.Empty, false, null, null, 0, null);
 
-    private const string Columns = "UserID, UserName, PasswordHash, SecurityStamp, TwoFactorEnabled, TotpSecretProtected, LastTotpStep, FailedAccessCount, LockoutEndUtc";
+    private const string Columns = "UserID, UserName, PasswordHash, SecurityStamp, TwoFactorEnabled, TotpSecretProtected, " +
+                                   "LastTotpStep, FailedAccessCount, LockoutEndUtc";
 
     private IDataProtector TotpProtector => dataProtection.CreateProtector("SurveySystem.Admin.TotpSecret.v1");
 
@@ -56,7 +59,7 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
         return await c.QuerySingleOrDefaultAsync<AdminUser>("SELECT " + Columns + " FROM dbo.AdminUsers WHERE UserID = @id", new { id });
     }
 
-    private static async Task<AdminUser?> FindByNameAsync(Microsoft.Data.SqlClient.SqlConnection c, string normalized) =>
+    private static async Task<AdminUser?> FindByNameAsync(SqlConnection c, string normalized) =>
         await c.QuerySingleOrDefaultAsync<AdminUser>("SELECT " + Columns + " FROM dbo.AdminUsers WHERE NormalizedUserName = @normalized", new { normalized });
 
     public async Task<int> CountAsync(CancellationToken ct = default)
@@ -78,7 +81,7 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
                 new { u = userName.Trim(), n = normalized, h = Hasher.HashPassword(null!, password) });
             return null;
         }
-        catch (Microsoft.Data.SqlClient.SqlException ex) when (Db.IsUniqueViolation(ex, out _))
+        catch (SqlException ex) when (Db.IsUniqueViolation(ex, out _))
         {
             return "Error.UserName.Taken";
         }
@@ -113,7 +116,8 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
             return new LoginResult(LoginOutcome.Failed);
         }
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)
-            await c.ExecuteAsync("UPDATE dbo.AdminUsers SET PasswordHash = @h WHERE UserID = @id", new { h = Hasher.HashPassword(user, password), id = user.UserID });
+            await c.ExecuteAsync("UPDATE dbo.AdminUsers SET PasswordHash = @h WHERE UserID = @id",
+                new { h = Hasher.HashPassword(user, password), id = user.UserID });
 
         if (user.TwoFactorEnabled)
         {
@@ -151,8 +155,6 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
         return true;
     }
 
-    public byte[] NewTotpSecret() => Totp.NewSecret();
-
     public async Task<bool> EnableTwoFactorAsync(int userId, byte[] secret, string? code, CancellationToken ct = default)
     {
         var step = Totp.Verify(secret, code, DateTimeOffset.UtcNow);
@@ -167,7 +169,10 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
     public async Task DisableTwoFactorAsync(int userId, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
-        await c.ExecuteAsync("UPDATE dbo.AdminUsers SET TwoFactorEnabled = 0, TotpSecretProtected = NULL, LastTotpStep = NULL, SecurityStamp = NEWID() WHERE UserID = @userId", new { userId });
+        await c.ExecuteAsync("""
+            UPDATE dbo.AdminUsers SET TwoFactorEnabled = 0, TotpSecretProtected = NULL, LastTotpStep = NULL, SecurityStamp = NEWID()
+             WHERE UserID = @userId
+            """, new { userId });
     }
 
     public async Task<string?> ChangePasswordAsync(int userId, string? current, string? next, CancellationToken ct = default)
@@ -204,16 +209,22 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
         if (rows == 0) throw new InvalidOperationException("User not found");
     }
 
-    private async Task RegisterFailureAsync(Microsoft.Data.SqlClient.SqlConnection c, int userId)
+    private async Task RegisterFailureAsync(SqlConnection c, int userId)
     {
         await c.ExecuteAsync("""
             UPDATE dbo.AdminUsers
-               SET FailedAccessCount = FailedAccessCount + 1,
-                   LockoutEndUtc = CASE WHEN FailedAccessCount + 1 >= @max THEN DATEADD(MINUTE, @minutes, SYSUTCDATETIME()) ELSE LockoutEndUtc END
+               SET FailedAccessCount = f.Failures,
+                   LockoutEndUtc = CASE WHEN f.Failures >= @max THEN DATEADD(MINUTE, @minutes, SYSUTCDATETIME()) END
+              FROM dbo.AdminUsers
+             -- An expired lockout starts a new count; otherwise one wrong try per period would keep an account locked for ever.
+             CROSS APPLY (SELECT CASE WHEN LockoutEndUtc <= SYSUTCDATETIME() THEN 1 ELSE FailedAccessCount + 1 END AS Failures) f
              WHERE UserID = @userId
             """, new { userId, max = security.Value.MaxFailedLogins, minutes = security.Value.LockoutMinutes });
     }
 
-    private static Task RegisterSuccessAsync(Microsoft.Data.SqlClient.SqlConnection c, int userId) =>
-        c.ExecuteAsync("UPDATE dbo.AdminUsers SET FailedAccessCount = 0, LockoutEndUtc = NULL, LastLoginAt = SYSUTCDATETIME() WHERE UserID = @userId", new { userId });
+    private static Task RegisterSuccessAsync(SqlConnection c, int userId) =>
+        c.ExecuteAsync("""
+            UPDATE dbo.AdminUsers SET FailedAccessCount = 0, LockoutEndUtc = NULL, LastLoginAt = SYSUTCDATETIME()
+             WHERE UserID = @userId
+            """, new { userId });
 }

@@ -26,7 +26,7 @@ public class LoginModel(AccountService accounts) : PageModel
                 await MemberSignIn.SignInAsync(HttpContext, result.Account!, Remember);
                 return LocalRedirect(MemberSignIn.SafeReturnUrl(ReturnUrl));
             case AccountLoginOutcome.RequiresTwoFactor:
-                MemberSignIn.SetPending(HttpContext, result.Account!, Remember);
+                PendingTwoFactor.Member.Set(HttpContext, result.Account!.AccountID, result.Account.SecurityStamp, Remember);
                 return RedirectToPage("/Account/TwoFactor", new { ReturnUrl = MemberSignIn.SafeReturnUrl(ReturnUrl) });
             case AccountLoginOutcome.Unverified:
                 Unverified = true;

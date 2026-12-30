@@ -54,6 +54,16 @@ public class ObservabilityTests(SqlServerFixture sql) : IntegrationBase(sql)
     }
 
     [Fact]
+    public async Task Errors_logged_while_the_database_is_away_are_saved_afterwards()
+    {
+        await App.ScalarAsync<int>("EXEC sp_rename 'dbo.ErrorLog', 'ErrorLogAway'; SELECT 0");
+        Logger("Test.Outage").LogError("Database unreachable");
+        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => App.Services.GetRequiredService<ErrorLogWorker>().FlushAsync(default));
+        await App.ScalarAsync<int>("EXEC sp_rename 'dbo.ErrorLogAway', 'ErrorLog'; SELECT 0");
+        Assert.True(await SavedAsync(1) >= 1);
+    }
+
+    [Fact]
     public async Task Alerts_stop_at_the_daily_limit()
     {
         for (var i = 0; i < 4; i++) Logger($"Problem{i}").LogError("Problem number " + i);

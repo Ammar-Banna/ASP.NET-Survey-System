@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using SurveySystem.Web.Features.Accounts;
 using SurveySystem.Web.Features.Admin;
 
 namespace SurveySystem.Web.Pages.Admin;
@@ -22,7 +23,7 @@ public class LoginModel(AdminUserService users, AuditLog audit) : PageModel
                 await audit.WriteAsync(result.User!.UserName, "login");
                 return LocalRedirect("/Admin");
             case LoginOutcome.RequiresTwoFactor:
-                AdminSignIn.SetPending(HttpContext, result.User!);
+                PendingTwoFactor.Admin.Set(HttpContext, result.User!.UserID, result.User.SecurityStamp);
                 return RedirectToPage("/Admin/TwoFactor");
             default:
                 Failed = true;

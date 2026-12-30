@@ -12,7 +12,8 @@
         <h3>@L["Dash.Empty.Title"]</h3>
         <p class="muted">@L["Dash.Empty.Body"]</p>
         <div class="copy-row">
-            <input id="survey-link" class="tabular" readonly value="@(SurveyOpts.Value.PublicBaseUrl.TrimEnd('/') + "/skills")" aria-label="@L["Dash.Empty.LinkLabel"]" />
+            <input id="survey-link" class="tabular" readonly value="@(SurveyOpts.Value.PublicBaseUrl.TrimEnd('/') + "/skills")"
+                   aria-label="@L["Dash.Empty.LinkLabel"]" />
             <button type="button" class="btn btn-primary" data-copy="#survey-link" data-copied-text="@L["Dash.Copied"]">
                 <partial name="_Icon" model="@("copy")" /><span>@L["Dash.Copy"]</span>
             </button>
@@ -57,10 +58,18 @@ else
                     <td class="tabular nowrap"><bdi dir="ltr">@row.Age</bdi></td>
                     <td>@row.Gender</td>
                     <td><span class="truncate skills" title="@row.Skills">@(row.Skills ?? "—")</span></td>
-                    <td class="nowrap tabular"><time datetime="@row.SubmissionDate.ToString("o")" title="@Formatting.DateTime(row.SubmissionDate)">@Formatting.Date(row.SubmissionDate)</time></td>
+                    <td class="nowrap tabular">
+                        <time datetime="@row.SubmissionDate.ToString("o")" title="@Formatting.DateTime(row.SubmissionDate)">@Formatting.Date(row.SubmissionDate)</time>
+                    </td>
                     <td class="row-actions">
-                        <a class="btn btn-ghost btn-sm" href="/Admin/Edit/@row.ResponseID" data-remember-scroll><partial name="_Icon" model="@("pencil")" /><span>@L["Action.Edit"]</span></a>
-                        <a class="btn btn-ghost btn-sm btn-danger-ghost" href="/Admin/Delete/@row.ResponseID" data-remember-scroll><partial name="_Icon" model="@("trash")" /><span>@L["Action.Delete"]</span></a>
+                        <a class="btn btn-ghost btn-sm" href="/Admin/Edit/@row.ResponseID" data-remember-scroll>
+                            <partial name="_Icon" model="@("pencil")" />
+                            <span>@L["Action.Edit"]</span>
+                        </a>
+                        <a class="btn btn-ghost btn-sm btn-danger-ghost" href="/Admin/Delete/@row.ResponseID" data-remember-scroll>
+                            <partial name="_Icon" model="@("trash")" />
+                            <span>@L["Action.Delete"]</span>
+                        </a>
                     </td>
                 </tr>
             }

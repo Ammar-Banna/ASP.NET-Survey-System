@@ -28,7 +28,12 @@ public static class QuestionTypes
     public const string Scale = "scale", Rating = "rating", Emoji = "emoji", Nps = "nps", Slider = "slider";
     public const string Matrix = "matrix", Ranking = "ranking", Duel = "duel", Statement = "statement";
 
-    public static readonly string[] All = [ShortText, LongText, Email, Number, Date, Single, Dropdown, Multi, Scale, Rating, Emoji, Nps, Slider, Matrix, Ranking, Duel, Statement];
+    public static readonly string[] All =
+    [
+        ShortText, LongText, Email, Number, Date, Single, Dropdown, Multi,
+        Scale, Rating, Emoji, Nps, Slider, Matrix, Ranking, Duel, Statement,
+    ];
+
     public static bool HasOptions(string t) => t is Single or Dropdown or Multi or Matrix or Ranking or Duel;
     public static bool CanBranch(string t) => t is Single or Dropdown;
     public static bool CanScore(string t) => t is Single or Dropdown or Multi;
@@ -79,6 +84,15 @@ public sealed class FormQuestion
     /// <summary>Quiz: points for a correct answer, and the explanation shown afterwards.</summary>
     [JsonPropertyName("points")] public int Points { get; set; } = 1;
     [JsonPropertyName("explanation")] public LocalizedText? Explanation { get; set; }
+
+    /// <summary>The same question with other options and rows; the original stays as it is.</summary>
+    public FormQuestion With(List<FormOption> options, List<FormOption> rows)
+    {
+        var copy = (FormQuestion)MemberwiseClone();
+        copy.Options = options;
+        copy.Rows = rows;
+        return copy;
+    }
 
     public bool Answerable => Type != QuestionTypes.Statement;
 

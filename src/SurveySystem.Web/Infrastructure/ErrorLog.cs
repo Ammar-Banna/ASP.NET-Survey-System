@@ -99,7 +99,11 @@ public sealed class ErrorLogWorker(ErrorLogSink sink, Db db, AdminAlerts alerts,
                 await FlushAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-            catch (Exception ex) { logger.LogWarning(ex, "Could not save logged errors"); }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not save logged errors; trying again");
+                await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
+            }
         }
     }
 
@@ -107,12 +111,18 @@ public sealed class ErrorLogWorker(ErrorLogSink sink, Db db, AdminAlerts alerts,
     {
         var batch = sink.Drain(200);
         if (batch.Count == 0) return 0;
-        await using (var c = await db.OpenAsync(ct))
+        try
         {
+            await using var c = await db.OpenAsync(ct);
             await c.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.ErrorLog (OccurredAt, Fingerprint, Category, Message, Exception, TraceId, Operation, AppVersion)
                 VALUES (@OccurredAt, @Fingerprint, @Category, @Message, @Exception, @TraceId, @Operation, @AppVersion)
                 """, batch, cancellationToken: ct));
+        }
+        catch
+        {
+            foreach (var entry in batch) sink.Add(entry); // errors during a database outage are the ones worth reading afterwards
+            throw;
         }
         foreach (var first in batch.GroupBy(e => e.Fingerprint).Select(g => g.First()))
             await alerts.RaiseAsync($"error:{first.Fingerprint}", $"Error: {first.Category}",

@@ -5,8 +5,11 @@ using SurveySystem.Web.Infrastructure;
 namespace SurveySystem.Web.Features.Forms;
 
 public sealed record PlatformStats(int Accounts, int VerifiedAccounts, int Surveys, int OpenSurveys, long Responses, int OpenReports);
-public sealed record ReportRow(int ReportID, int SurveyID, string PublicId, string Title, byte Status, string Reason, string? Details, DateTime CreatedAt, string OwnerEmail);
-public sealed record AccountRow(int AccountID, string Email, string DisplayName, bool Verified, bool IsDisabled, int Surveys, DateTime CreatedAt, DateTime? LastLoginAt);
+public sealed record ReportRow(int ReportID, int SurveyID, string PublicId, string Title, byte Status, string Reason,
+                               string? Details, DateTime CreatedAt, string OwnerEmail);
+public sealed record SuspendedRow(int SurveyID, string PublicId, string Title, string OwnerEmail, bool OwnerDisabled, DateTime UpdatedAt);
+public sealed record AccountRow(int AccountID, string Email, string DisplayName, bool Verified, bool IsDisabled,
+                                int Surveys, DateTime CreatedAt, DateTime? LastLoginAt);
 
 /// <summary>Platform-admin moderation: abuse reports, survey takedown, account disable. No access to response content.</summary>
 public sealed class PlatformAdmin(Db db)
@@ -38,10 +41,22 @@ public sealed class PlatformAdmin(Db db)
     {
         await using var c = await db.OpenAsync(ct);
         return await c.ExecuteAsync("""
-            UPDATE dbo.Surveys SET Status = CASE WHEN @suspended = 1 THEN 3 WHEN PublishedVersion IS NULL THEN 0 ELSE 2 END, UpdatedAt = SYSUTCDATETIME()
+            UPDATE dbo.Surveys SET Status = CASE WHEN @suspended = 1 THEN 3 WHEN PublishedVersion IS NULL THEN 0 ELSE 2 END,
+                   SuspendedWithAccount = 0, UpdatedAt = SYSUTCDATETIME()
              WHERE SurveyID = @surveyId;
             UPDATE dbo.SurveyReports SET ResolvedAt = SYSUTCDATETIME() WHERE SurveyID = @surveyId AND ResolvedAt IS NULL;
             """, new { surveyId, suspended }) > 0;
+    }
+
+    /// <summary>Surveys an admin took down, newest first. Those only waiting for their owner's account are not listed.</summary>
+    public async Task<IReadOnlyList<SuspendedRow>> SuspendedAsync(CancellationToken ct = default)
+    {
+        await using var c = await db.OpenAsync(ct);
+        return (await c.QueryAsync<SuspendedRow>("""
+            SELECT TOP (100) s.SurveyID, s.PublicId, s.Title, a.Email AS OwnerEmail, a.IsDisabled AS OwnerDisabled, s.UpdatedAt
+              FROM dbo.Surveys s JOIN dbo.Accounts a ON a.AccountID = s.OwnerID
+             WHERE s.Status = 3 AND s.SuspendedWithAccount = 0 AND s.DeletedAt IS NULL ORDER BY s.UpdatedAt DESC
+            """)).ToList();
     }
 
     public async Task ResolveReportAsync(int reportId, CancellationToken ct = default)
@@ -63,14 +78,17 @@ public sealed class PlatformAdmin(Db db)
             """, new { q })).ToList();
     }
 
-    /// <summary>Disabling signs the account out everywhere (new stamp) and closes its open surveys.</summary>
+    /// <summary>Disabling signs the account out everywhere (new stamp) and suspends its surveys. Enabling brings
+    /// back only those: a survey suspended for abuse stays suspended until an admin restores it.</summary>
     public async Task<bool> SetDisabledAsync(int accountId, bool disabled, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
         return await c.ExecuteAsync("""
             UPDATE dbo.Accounts SET IsDisabled = @disabled, SecurityStamp = NEWID() WHERE AccountID = @accountId;
-            IF @disabled = 1 UPDATE dbo.Surveys SET Status = 3, UpdatedAt = SYSUTCDATETIME() WHERE OwnerID = @accountId AND Status IN (0, 1, 2);
-            ELSE UPDATE dbo.Surveys SET Status = CASE WHEN PublishedVersion IS NULL THEN 0 ELSE 2 END WHERE OwnerID = @accountId AND Status = 3;
+            IF @disabled = 1 UPDATE dbo.Surveys SET Status = 3, SuspendedWithAccount = 1, UpdatedAt = SYSUTCDATETIME()
+             WHERE OwnerID = @accountId AND Status IN (0, 1, 2);
+            ELSE UPDATE dbo.Surveys SET Status = CASE WHEN PublishedVersion IS NULL THEN 0 ELSE 2 END, SuspendedWithAccount = 0
+                  WHERE OwnerID = @accountId AND Status = 3 AND SuspendedWithAccount = 1;
             """, new { accountId, disabled }) > 0;
     }
 }
