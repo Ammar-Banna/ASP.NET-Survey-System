@@ -115,6 +115,7 @@
     if (q && q.getAttribute("aria-invalid") === "true") validate(q);
     syncPipes();
     if (stepping) refreshStep();
+    else showPath();
     save();
   });
   form.addEventListener("input", e => {
@@ -258,6 +259,18 @@
     return i + 1 < sections.length ? i + 1 : -1;
   }
 
+  /** Sections on the way from the start, given the answers so far. The server follows the same path. */
+  function pathFromStart() {
+    const path = [0];
+    for (let k = nextIndex(0); k !== -1 && path.length < sections.length; k = nextIndex(k)) path.push(k);
+    return path;
+  }
+  // All sections at once (after a server error): show only the ones that apply, or a skipped question would block sending.
+  function showPath() {
+    const path = pathFromStart();
+    sections.forEach((s, k) => { s.hidden = !path.includes(k); });
+  }
+
   function refreshStep() {
     const i = current();
     const last = nextIndex(i) === -1;
@@ -311,6 +324,7 @@
     refreshStep();
   } else {
     $$(".step-actions, .form-progress", form).forEach(el => (el.hidden = true));
+    showPath();
   }
 
   // ---------- switching language: come back to the same question ----------
@@ -328,10 +342,17 @@
     }
   }
 
+  let silenced = [];
   form.addEventListener("submit", e => {
+    // Enter in a text box submits the form: before the last section it means "next".
+    if (stepping && nextIndex(current()) !== -1) {
+      e.preventDefault();
+      if (validateSection(sections[current()])) go(nextIndex(current()));
+      return;
+    }
     if (preview) { e.preventDefault(); return; }
-    const visible = stepping ? history.map(i => sections[i]) : sections;
-    for (const sec of visible) {
+    const applies = stepping ? history : pathFromStart();
+    for (const sec of applies.map(i => sections[i])) {
       if (!validateSection(sec)) {
         e.preventDefault();
         if (stepping && sections[current()] !== sec) { while (history.length > 1 && sections[current()] !== sec) history.pop(); refreshStep(); validateSection(sec); }
@@ -339,6 +360,8 @@
       }
     }
     // Answers in sections the respondent skipped are not sent at all.
-    if (stepping) sections.forEach((s, i) => { if (!history.includes(i)) $$("input, select, textarea", s).forEach(el => (el.disabled = true)); });
+    silenced = sections.filter((_, i) => !applies.includes(i)).flatMap(s => $$("input, select, textarea", s)).filter(el => !el.disabled);
+    silenced.forEach(el => (el.disabled = true));
   });
+  addEventListener("pageshow", e => { if (e.persisted) silenced.forEach(el => (el.disabled = false)); });
 })();

@@ -14,9 +14,12 @@ namespace SurveySystem.Web.Features.Accounts;
 
 public sealed record Account(int AccountID, string Email, string DisplayName, string PasswordHash, Guid SecurityStamp, DateTime? EmailVerifiedAt,
                              bool TwoFactorEnabled, string? TotpSecretProtected, long? LastTotpStep, int FailedAccessCount, DateTime? LockoutEndUtc,
-                             bool IsDisabled, string Culture);
+                             bool IsDisabled, string Culture, bool PasswordContested);
 
 public enum AccountLoginOutcome { Success, RequiresTwoFactor, Unverified, Failed }
+
+/// <summary>Result of opening a confirmation link. <paramref name="ResetToken"/> is set when a password must be chosen first.</summary>
+public sealed record VerifyResult(Account? Account, string? ResetToken = null);
 
 public sealed record AccountLoginResult(AccountLoginOutcome Outcome, Account? Account = null);
 
@@ -39,10 +42,10 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
 
     private static readonly PasswordHasher<Account> Hasher = new();
     private static readonly Account Dummy = new(0, "dummy@example.com", "dummy", Hasher.HashPassword(null!, "dummy-password-for-timing"), Guid.Empty,
-                                                null, false, null, null, 0, null, false, "en");
+                                                null, false, null, null, 0, null, false, "en", false);
 
     private const string Columns = "AccountID, Email, DisplayName, PasswordHash, SecurityStamp, EmailVerifiedAt, TwoFactorEnabled, TotpSecretProtected, " +
-                                   "LastTotpStep, FailedAccessCount, LockoutEndUtc, IsDisabled, Culture";
+                                   "LastTotpStep, FailedAccessCount, LockoutEndUtc, IsDisabled, Culture, PasswordContested";
 
     private IDataProtector TotpProtector => dataProtection.CreateProtector("SurveySystem.Account.TotpSecret.v1");
     public IDataProtector LinkProtector => dataProtection.CreateProtector("SurveySystem.Account.MailLink.v1");
@@ -99,19 +102,26 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
             {
                 await tx.RollbackAsync(ct);
                 metrics.Account("register-race");
-                return null; // the parallel request created it and sent the mail
+                // A parallel request created it: handle this one as a repeated sign-up.
+                return await RegisterAsync(email, displayName, password, culture, termsVersion, ct);
             }
-            await IssueTokenAsync(c, tx, id, PurposeVerify, VerifyLifetime, "account-verify", cleanEmail!, name, culture, "/Account/Verify");
+            await IssueTokenAsync(c, tx, id, PurposeVerify, VerifyLifetime, "account-verify", cleanEmail!, "", culture, "/Account/Verify");
             metrics.Account("registered");
         }
         else if (existing.EmailVerifiedAt is null)
         {
             // Same answer as a new address; re-send the link (within the cooldown nothing is sent).
+            // A different password means a typo the first time, or two people: the mailbox owner decides when confirming.
+            if (Hasher.VerifyHashedPassword(existing, existing.PasswordHash, password!) == PasswordVerificationResult.Failed)
+                await c.ExecuteAsync("UPDATE dbo.Accounts SET PasswordContested = 1, DisplayName = @name, Culture = @culture WHERE AccountID = @id",
+                    new { name, culture, id = existing.AccountID }, tx);
             await IssueTokenIfCooledDownAsync(c, tx, existing, PurposeVerify, VerifyLifetime, "account-verify", "/Account/Verify");
             metrics.Account("register-unverified-again");
         }
         else
         {
+            // Hash like the other branches do, so the response time does not say "this address is registered".
+            Hasher.VerifyHashedPassword(Dummy, Dummy.PasswordHash, password!);
             // Tell the real owner, not the requester: no enumeration, and the owner learns someone tried.
             await EnqueueAsync(c, tx, "account-exists", $"account-exists:{existing.AccountID}:{DateTime.UtcNow:yyyyMMddHH}",
                 new AccountEmail(existing.Email, existing.DisplayName, existing.Culture, LinkProtector.Protect("/Account/Login")));
@@ -146,15 +156,23 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
         metrics.Account("reset-requested");
     }
 
-    /// <summary>Consumes a verify token. Returns the verified account, or null if the token is unknown, used or expired.</summary>
-    public async Task<Account?> VerifyEmailAsync(string? token, CancellationToken ct = default)
+    /// <summary>
+    /// Consumes a verify token. The account is null if the token is unknown, used or expired. When two sign-ups used
+    /// different passwords, the account stays unconfirmed until the person sets one through the returned reset token.
+    /// </summary>
+    public async Task<VerifyResult> VerifyEmailAsync(string? token, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
-        var id = await ConsumeTokenAsync(c, null, token, PurposeVerify, ct);
-        if (id is null) { metrics.Account("verify-failed"); return null; }
-        await c.ExecuteAsync("UPDATE dbo.Accounts SET EmailVerifiedAt = COALESCE(EmailVerifiedAt, SYSUTCDATETIME()) WHERE AccountID = @id", new { id });
-        metrics.Account("verified");
-        return await FindAsync(id.Value, ct);
+        await using var tx = (SqlTransaction)await c.BeginTransactionAsync(ct);
+        var id = await ConsumeTokenAsync(c, tx, token, PurposeVerify, ct);
+        if (id is null) { metrics.Account("verify-failed"); return new VerifyResult(null); }
+        // One statement decides: a second sign-up arriving now either marks the account first or finds it confirmed.
+        await c.ExecuteAsync("UPDATE dbo.Accounts SET EmailVerifiedAt = SYSUTCDATETIME() WHERE AccountID = @id AND EmailVerifiedAt IS NULL AND PasswordContested = 0", new { id }, tx);
+        var account = await c.QuerySingleAsync<Account>("SELECT " + Columns + " FROM dbo.Accounts WHERE AccountID = @id", new { id }, tx);
+        var resetToken = account.EmailVerifiedAt is null ? await CreateTokenAsync(c, tx, account.AccountID, PurposeReset, ResetLifetime) : null;
+        await tx.CommitAsync(ct);
+        metrics.Account(resetToken is null ? "verified" : "verified-choose-password");
+        return new VerifyResult(account, resetToken);
     }
 
     /// <summary>True if the reset token is currently valid (does not consume it).</summary>
@@ -182,10 +200,10 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
         if (await ConsumeTokenAsync(c, tx, token, PurposeReset, ct) is null) return "Error.Token.Invalid";
         await c.ExecuteAsync("""
             UPDATE dbo.Accounts SET PasswordHash = @h, SecurityStamp = NEWID(), FailedAccessCount = 0, LockoutEndUtc = NULL,
-                   EmailVerifiedAt = COALESCE(EmailVerifiedAt, SYSUTCDATETIME())
+                   EmailVerifiedAt = COALESCE(EmailVerifiedAt, SYSUTCDATETIME()), PasswordContested = 0
              WHERE AccountID = @id;
-            UPDATE dbo.AccountTokens SET UsedAt = SYSUTCDATETIME() WHERE AccountID = @id AND Purpose = @p AND UsedAt IS NULL;
-            """, new { h = Hasher.HashPassword(account, password!), id = account.AccountID, p = PurposeReset }, tx);
+            UPDATE dbo.AccountTokens SET UsedAt = SYSUTCDATETIME() WHERE AccountID = @id AND UsedAt IS NULL;
+            """, new { h = Hasher.HashPassword(account, password!), id = account.AccountID }, tx);
         await tx.CommitAsync(ct);
         metrics.Account("reset-completed");
         return null;
@@ -329,19 +347,27 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
             metrics.Account("cooldown");
             return;
         }
-        await IssueTokenAsync(c, tx, account.AccountID, purpose, lifetime, messageType, account.Email, account.DisplayName, account.Culture, path);
+        await IssueTokenAsync(c, tx, account.AccountID, purpose, lifetime, messageType, account.Email,
+            account.EmailVerifiedAt is null ? "" : account.DisplayName, account.Culture, path);
     }
 
+    /// <param name="name">Empty until the address is confirmed: a stranger's text must not travel in mail to someone else.</param>
     private async Task IssueTokenAsync(SqlConnection c, SqlTransaction tx, int accountId, string purpose, TimeSpan lifetime, string messageType,
                                        string email, string name, string culture, string path)
+    {
+        var token = await CreateTokenAsync(c, tx, accountId, purpose, lifetime);
+        var link = $"{path}?token={token}";
+        await EnqueueAsync(c, tx, messageType, $"{messageType}:{Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)))[..32]}",
+            new AccountEmail(email, name, culture, LinkProtector.Protect(link)));
+    }
+
+    private static async Task<string> CreateTokenAsync(SqlConnection c, SqlTransaction tx, int accountId, string purpose, TimeSpan lifetime)
     {
         var token = Base64Url(RandomNumberGenerator.GetBytes(32));
         await c.ExecuteAsync(
             "INSERT INTO dbo.AccountTokens (TokenHash, AccountID, Purpose, ExpiresAt) VALUES (@hash, @accountId, @purpose, DATEADD(SECOND, @seconds, SYSUTCDATETIME()))",
             new { hash = HashToken(token), accountId, purpose, seconds = (int)lifetime.TotalSeconds }, tx);
-        var link = $"{path}?token={token}";
-        await EnqueueAsync(c, tx, messageType, $"{messageType}:{Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)))[..32]}",
-            new AccountEmail(email, name, culture, LinkProtector.Protect(link)));
+        return token;
     }
 
     private static Task EnqueueAsync(SqlConnection c, SqlTransaction tx, string type, string dedup, AccountEmail payload) =>
@@ -366,8 +392,11 @@ public sealed class AccountService(Db db, IDataProtectionProvider dataProtection
     private async Task RegisterFailureAsync(SqlConnection c, int accountId) =>
         await c.ExecuteAsync("""
             UPDATE dbo.Accounts
-               SET FailedAccessCount = FailedAccessCount + 1,
-                   LockoutEndUtc = CASE WHEN FailedAccessCount + 1 >= @max THEN DATEADD(MINUTE, @minutes, SYSUTCDATETIME()) ELSE LockoutEndUtc END
+               SET FailedAccessCount = f.Failures,
+                   LockoutEndUtc = CASE WHEN f.Failures >= @max THEN DATEADD(MINUTE, @minutes, SYSUTCDATETIME()) END
+              FROM dbo.Accounts
+             -- An expired lockout starts a new count; otherwise one wrong try per period would keep an account locked for ever.
+             CROSS APPLY (SELECT CASE WHEN LockoutEndUtc <= SYSUTCDATETIME() THEN 1 ELSE FailedAccessCount + 1 END AS Failures) f
              WHERE AccountID = @accountId
             """, new { accountId, max = security.Value.MaxFailedLogins, minutes = security.Value.LockoutMinutes });
 

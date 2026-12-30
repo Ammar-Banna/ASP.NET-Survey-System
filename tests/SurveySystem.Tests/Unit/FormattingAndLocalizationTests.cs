@@ -12,6 +12,7 @@ public class FormattingAndLocalizationTests
     [InlineData(1_000, "1K")]
     [InlineData(1_250, "1.3K")]
     [InlineData(12_400, "12K")]
+    [InlineData(999_950, "1M")]
     [InlineData(3_400_000, "3.4M")]
     public void Compact_numbers_drop_noise(long n, string expected) => Assert.Equal(expected, Formatting.Compact(n));
 

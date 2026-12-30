@@ -80,7 +80,7 @@ else
     <div class="results-grid">
         @foreach (var q in r.Questions)
         {
-            <partial name="_QuestionResult" model="@((q, Model.Culture, (string?)$"/Me/Surveys/{s.SurveyID}/Results?", r.Responses))" />
+            <partial name="_QuestionResult" model="@(new QuestionResultView(q, Model.Culture, r.Responses, $"/Me/Surveys/{s.SurveyID}/Results?"))" />
         }
     </div>
 }

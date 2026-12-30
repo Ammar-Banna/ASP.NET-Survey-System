@@ -32,7 +32,7 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
         ProfileError = await accounts.UpdateProfileAsync(Id, displayName, ct);
         await LoadAsync(ct);
         if (ProfileError is not null) { Response.StatusCode = 422; return Page(); }
-        await MemberSignIn.SignInAsync(HttpContext, Account, remember: false); // refresh the name shown in the header
+        await MemberSignIn.RefreshAsync(HttpContext, Account); // refresh the name shown in the header
         TempData["Flash"] = "Flash.SettingsSaved";
         return RedirectToPage();
     }
@@ -42,7 +42,7 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
         PasswordError = next != confirm ? "Error.Password.Repeat" : await accounts.ChangePasswordAsync(Id, current, next, ct);
         await LoadAsync(ct);
         if (PasswordError is not null) { Response.StatusCode = 422; return Page(); }
-        await MemberSignIn.SignInAsync(HttpContext, Account, remember: false); // new stamp: other sessions are signed out
+        await MemberSignIn.RefreshAsync(HttpContext, Account); // new stamp: other sessions are signed out
         TempData["Flash"] = "Flash.PasswordChanged";
         return RedirectToPage();
     }
@@ -50,12 +50,16 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
     public async Task<IActionResult> OnPostStartTwoFactorAsync(CancellationToken ct)
     {
         await LoadAsync(ct);
-        var secret = Totp.NewSecret();
+        ShowEnrolment(Totp.NewSecret());
+        return Page();
+    }
+
+    private void ShowEnrolment(byte[] secret)
+    {
         PendingSecretToken = Convert.ToBase64String(Enrolment.Protect(secret, TimeSpan.FromMinutes(10)));
         ManualKey = Totp.ToBase32(secret);
         using var data = QRCodeGenerator.GenerateQrCode(Totp.OtpAuthUri("Survey System", Account.Email, secret), QRCodeGenerator.ECCLevel.M);
         QrSvgDataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(new SvgQRCode(data).GetGraphic(6)));
-        return Page();
     }
 
     public async Task<IActionResult> OnPostConfirmTwoFactorAsync(string? token, string? code, CancellationToken ct)
@@ -64,9 +68,15 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
         try { secret = Enrolment.Unprotect(Convert.FromBase64String(token ?? "")); } catch { }
         await LoadAsync(ct);
         if (secret is null) { TwoFactorError = "Error.Form.Expired"; return Page(); }
-        if (!await accounts.EnableTwoFactorAsync(Id, secret, code, ct)) { TwoFactorError = "TwoFactor.Failed"; return Page(); }
+        if (!await accounts.EnableTwoFactorAsync(Id, secret, code, ct))
+        {
+            TwoFactorError = "TwoFactor.Failed";
+            ShowEnrolment(secret); // same secret: a mistyped code must not force scanning the QR again
+            Response.StatusCode = 422;
+            return Page();
+        }
         await LoadAsync(ct);
-        await MemberSignIn.SignInAsync(HttpContext, Account, remember: false);
+        await MemberSignIn.RefreshAsync(HttpContext, Account);
         TempData["Flash"] = "Flash.TwoFactorOn";
         return RedirectToPage();
     }
@@ -77,7 +87,7 @@ public class SettingsModel(AccountService accounts, IDataProtectionProvider dp) 
         if (!accounts.CheckPassword(Account, password)) { TwoFactorError = "Error.Password.CurrentWrong"; return Page(); }
         await accounts.DisableTwoFactorAsync(Id, ct);
         await LoadAsync(ct);
-        await MemberSignIn.SignInAsync(HttpContext, Account, remember: false);
+        await MemberSignIn.RefreshAsync(HttpContext, Account);
         TempData["Flash"] = "Flash.TwoFactorOff";
         return RedirectToPage();
     }

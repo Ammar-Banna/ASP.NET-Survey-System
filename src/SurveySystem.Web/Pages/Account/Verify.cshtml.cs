@@ -17,11 +17,16 @@ public class VerifyModel(AccountService accounts) : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var account = await accounts.VerifyEmailAsync(Token, ct);
+        var (account, resetToken) = await accounts.VerifyEmailAsync(Token, ct);
         if (account is null || account.IsDisabled)
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
             return Page();
+        }
+        if (resetToken is not null)
+        {
+            TempData["ChoosePassword"] = true;
+            return RedirectToPage("/Account/Reset", new { token = resetToken });
         }
         if (account.TwoFactorEnabled)
         {

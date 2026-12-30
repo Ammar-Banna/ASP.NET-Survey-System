@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
 </head>
-<body class="@(ViewData["BodyClass"] ?? "")">
+<body data-confirm-again="@L["Hold.ConfirmAgain"]" class="@(ViewData["BodyClass"] ?? "")">
     <partial name="_IconSprite" />
     <a class="skip-link" href="#main">@L["Nav.Skip"]</a>
     <header class="site-header@(isMember || isAdmin ? " has-account" : "")">

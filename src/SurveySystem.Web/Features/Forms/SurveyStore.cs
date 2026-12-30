@@ -77,12 +77,13 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
             new { publicId = new DbString { Value = publicId, IsAnsi = true, IsFixedLength = true, Length = 10 } }, cancellationToken: ct)); // CHAR(10): seek, not scan
     }
 
-    /// <summary>Creates a draft. The per-account quota is enforced inside the transaction under a lock on the owner's row,
-    /// so parallel requests cannot exceed it. Returns null when the quota is used up.</summary>
     /// <summary>True while the database is nearly full: creating and duplicating surveys is refused (see <see cref="StorageGuard"/>).</summary>
     public async ValueTask<bool> StorageFullAsync(CancellationToken ct = default) => await storage.IsFullAsync(ct);
 
-    /// <summary>New survey id, or null when the owner's quota is used up or storage is full.</summary>
+    /// <summary>
+    /// Creates a draft: its id, or null when the owner's quota is used up or storage is full. The quota is checked inside
+    /// the transaction under a lock on the owner's row, so parallel requests cannot exceed it.
+    /// </summary>
     public async Task<int?> CreateAsync(int ownerId, FormDefinition definition, CancellationToken ct = default)
     {
         if (await storage.IsFullAsync(ct)) return null;
@@ -126,7 +127,7 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
             var current = lang == "ar" ? def.Title.Ar : def.Title.En;
             if (string.IsNullOrWhiteSpace(current)) continue;
             var copy = (current + " " + copySuffix).Trim();
-            if (copy.Length > DefinitionValidator.MaxTitle) copy = copy[..DefinitionValidator.MaxTitle];
+            if (copy.Length > DefinitionValidator.MaxTitle) copy = VisibleText.Truncate(copy, DefinitionValidator.MaxTitle);
             if (lang == "ar") def.Title.Ar = copy; else def.Title.En = copy;
         }
         return await CreateAsync(ownerId, def, ct);
@@ -242,37 +243,74 @@ public sealed class SurveyStore(Db db, IMemoryCache cache, IOptions<PlatformOpti
     {
         await using var c = await db.OpenAsync(ct);
         return await c.ExecuteAsync(new CommandDefinition("""
+            SET XACT_ABORT ON; BEGIN TRANSACTION; -- the row and the counter change together or not at all
             DELETE r FROM dbo.FormResponses r JOIN dbo.Surveys s ON s.SurveyID = r.SurveyID
              WHERE r.ResponseID = @responseId AND r.SurveyID = @surveyId AND s.OwnerID = @ownerId;
             IF @@ROWCOUNT = 1 UPDATE dbo.Surveys SET ResponseCount = ResponseCount - 1 WHERE SurveyID = @surveyId AND ResponseCount > 0;
+            COMMIT;
             """, new { responseId, surveyId, ownerId }, cancellationToken: ct)) > 0;
     }
 
     /// <summary>A published version (immutable, so cached without expiry pressure beyond memory limits).</summary>
     public async Task<FormDefinition?> GetVersionAsync(int surveyId, int version, CancellationToken ct = default)
     {
-        var key = $"form:{surveyId}:{version}";
-        if (cache.TryGetValue(key, out FormDefinition? def)) return def;
+        if (cache.TryGetValue(VersionKey(surveyId, version), out FormDefinition? def)) return def;
         await using var c = await db.OpenAsync(ct);
         var json = await c.ExecuteScalarAsync<string?>(new CommandDefinition(
             "SELECT DefinitionJson FROM dbo.SurveyVersions WHERE SurveyID = @surveyId AND Version = @version", new { surveyId, version }, cancellationToken: ct));
-        if (json is null) return null;
-        def = FormDefinition.Parse(json);
-        cache.Set(key, def, new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(30) });
-        return def;
+        return json is null ? null : CacheVersion(surveyId, version, json);
     }
 
-    public async Task<IReadOnlyList<(int Version, DateTime PublishedAt)>> VersionsAsync(int surveyId, CancellationToken ct = default)
+    /// <summary>The definitions people actually answered, plus <paramref name="latest"/>: however often a survey is published, only these matter.</summary>
+    public async Task<IReadOnlyDictionary<int, FormDefinition>> AnsweredVersionsAsync(int surveyId, int latest, CancellationToken ct = default)
     {
         await using var c = await db.OpenAsync(ct);
-        return (await c.QueryAsync<(int, DateTime)>(new CommandDefinition(
-            "SELECT Version, PublishedAt FROM dbo.SurveyVersions WHERE SurveyID = @surveyId ORDER BY Version", new { surveyId }, cancellationToken: ct))).ToList();
+        var wanted = (await c.QueryAsync<int>(new CommandDefinition(
+            "SELECT DISTINCT Version FROM dbo.FormResponses WHERE SurveyID = @surveyId", new { surveyId }, cancellationToken: ct))).Append(latest).ToHashSet();
+        var found = new Dictionary<int, FormDefinition>();
+        foreach (var version in wanted)
+            if (cache.TryGetValue(VersionKey(surveyId, version), out FormDefinition? def)) found[version] = def!;
+
+        var missing = wanted.Where(v => !found.ContainsKey(v)).ToList();
+        foreach (var some in missing.Chunk(500))
+        {
+            var rows = await c.QueryAsync<(int Version, string Json)>(new CommandDefinition(
+                "SELECT Version, DefinitionJson FROM dbo.SurveyVersions WHERE SurveyID = @surveyId AND Version IN @some", new { surveyId, some }, cancellationToken: ct));
+            foreach (var (version, json) in rows) found[version] = CacheVersion(surveyId, version, json);
+        }
+        return found;
     }
+
+    /// <summary>
+    /// Languages of a published survey, or null when it is unknown or the database is unreachable (the page itself then says so).
+    /// Cached briefly: this runs before every page of a survey.
+    /// </summary>
+    public async Task<IReadOnlyList<string>?> LanguagesAsync(string? publicId, CancellationToken ct = default)
+    {
+        if (!IsPublicId(publicId)) return null;
+        var key = "form-languages:" + publicId;
+        if (cache.TryGetValue(key, out IReadOnlyList<string>? known)) return known;
+        try
+        {
+            var survey = await GetByPublicIdAsync(publicId!, ct);
+            var def = survey?.PublishedVersion is int version ? await GetVersionAsync(survey.SurveyID, version, ct) : null;
+            return cache.Set(key, def?.Languages, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1) });
+        }
+        catch (Exception ex) when (ex is SqlException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    private static string VersionKey(int surveyId, int version) => $"form:{surveyId}:{version}";
+
+    private FormDefinition CacheVersion(int surveyId, int version, string json) =>
+        cache.Set(VersionKey(surveyId, version), FormDefinition.Parse(json), new MemoryCacheEntryOptions { Size = 1, SlidingExpiration = TimeSpan.FromMinutes(30) });
 
     private static string TitleOf(FormDefinition def)
     {
         var t = def.T(def.Title, def.Primary).Trim();
         if (t.Length == 0) t = "—";
-        return t.Length > 200 ? t[..200] : t;
+        return VisibleText.Truncate(t, 200);
     }
 }

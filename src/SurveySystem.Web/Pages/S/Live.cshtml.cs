@@ -9,7 +9,7 @@ using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Pages.S;
 
-public sealed record LiveFragment(SurveyResults Results, string Culture);
+public sealed record LiveFragment(SurveyResults Results, IReadOnlyList<QuestionResultView> Questions);
 
 /// <summary>Big-screen results with a QR code. Visible to the owner, or to everyone when the owner made results public.</summary>
 public class LiveModel(SurveyStore store, ResultsService results, IOptions<SurveyOptions> options) : PageModel
@@ -29,13 +29,11 @@ public class LiveModel(SurveyStore store, ResultsService results, IOptions<Surve
         if (!owner && !survey.PublicResults) return null; // private results look exactly like a missing survey
         PublicId = survey.PublicId;
         var data = await results.GetAsync(survey, Loc.CurrentCulture, null, null, ct);
-        // A live wall is projected or public: raw text answers never appear on it. The owner still gets the word cloud.
-        foreach (var q in data.Questions)
-        {
-            q.RecentTexts.Clear();
-            if (!owner) q.Words.Clear();
-        }
-        Fragment = new LiveFragment(data, Loc.CurrentCulture);
+        // A live wall is projected or public: raw text answers never appear on it (the owner still gets the word cloud),
+        // and a quiz keeps its answer key to itself while people can still answer.
+        var open = survey.AcceptsResponses(store.Limits.MaxResponsesPerSurvey);
+        Fragment = new LiveFragment(data, data.Questions.Where(q => !q.Retired)
+            .Select(q => new QuestionResultView(q, Loc.CurrentCulture, data.Responses, ShowTexts: false, ShowWords: owner, ShowCorrect: !open)).ToList());
         Title = Fragment.Results.Latest is { } d ? d.T(d.Title, Loc.CurrentCulture) : survey.Title;
         Accent = Fragment.Results.Latest?.Settings.Accent ?? "blue";
         return survey;

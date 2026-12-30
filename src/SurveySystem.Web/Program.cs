@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
@@ -65,7 +66,9 @@ builder.Services.AddScoped<OutboxAdmin>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<SurveyStore>();
 builder.Services.AddScoped<ResponseService>();
+builder.Services.AddScoped<QuestionHistory>();
 builder.Services.AddScoped<ResultsService>();
+builder.Services.AddScoped<ResponseReader>();
 builder.Services.AddScoped<PlatformAdmin>();
 builder.Services.AddScoped<OpsReport>();
 builder.Services.AddSingleton<Templates>();
@@ -108,7 +111,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         o.Cookie.Name = cookiePrefix + "auth";
         o.Cookie.HttpOnly = true;
-        o.Cookie.SameSite = SameSiteMode.Strict;
+        // Lax, so a link from an e-mail or chat opens signed in. Cross-site POSTs still carry no cookie, and every form has a token.
+        o.Cookie.SameSite = SameSiteMode.Lax;
         o.Cookie.SecurePolicy = cookieSecure;
         o.ExpireTimeSpan = TimeSpan.FromMinutes(30);
         o.SlidingExpiration = true;
@@ -188,7 +192,7 @@ builder.Services.Configure<RequestLocalizationOptions>(o =>
     o.DefaultRequestCulture = new RequestCulture("en");
     o.SupportedCultures = cultures;
     o.SupportedUICultures = cultures;
-    o.RequestCultureProviders = [new CookieRequestCultureProvider()];
+    o.RequestCultureProviders = [new CookieRequestCultureProvider(), new SurveyCultureProvider()];
 });
 
 // Secure-only cookies mean an https-only site: plain http gets a permanent redirect (see pipeline).
@@ -218,13 +222,14 @@ builder.Services.AddRateLimiter(o =>
     // Bulkhead: password hashing (PBKDF2, ~75 ms of CPU each) may use at most one core's worth of workers at a time.
     // A sign-up or login flood then queues behind itself instead of starving people answering surveys.
     // Global rather than per IP, and on even when per-IP limits are off.
-    var hashing = PartitionedRateLimiter.Create<HttpContext, string>(ctx => SensitivePolicy(ctx.Request) is "login" or "account" || IsPasswordChange(ctx.Request)
+    var hashing = PartitionedRateLimiter.Create<HttpContext, string>(ctx => SensitivePolicy(ctx.Request) is "login" or "account"
         ? RateLimitPartition.GetConcurrencyLimiter("hash", _ => new ConcurrencyLimiterOptions
             { PermitLimit = rateLimits.HashingConcurrency, QueueLimit = rateLimits.HashingQueue, QueueProcessingOrder = QueueProcessingOrder.OldestFirst })
         : RateLimitPartition.GetNoLimiter("none"));
     if (!rateLimits.Enabled) { o.GlobalLimiter = hashing; return; }
     var general = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        ctx.Request.Path.StartsWithSegments("/health") || IsStaticAsset(ctx.Request)
+        // The second pass that renders the "too many requests" page must not be refused as well, or the page is blank.
+        ctx.Request.Path.StartsWithSegments("/health") || IsStaticAsset(ctx.Request) || ctx.Features.Get<IStatusCodeReExecuteFeature>() is not null
             ? RateLimitPartition.GetNoLimiter("exempt")
             : RateLimitPartition.GetFixedWindowLimiter("g:" + ClientKey(ctx), _ => new FixedWindowRateLimiterOptions
             { PermitLimit = rateLimits.GeneralPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -371,6 +376,7 @@ app.MapPost("/Account/Logout", async (HttpContext ctx) =>
 }).RequireAuthorization(Kinds.MemberPolicy);
 
 app.MapFormsEndpoints();
+app.MapSiteFiles();
 app.MapGet("/demo", async (Showcase showcase, CancellationToken ct) =>
     await showcase.PublicIdAsync(ct) is { } id ? Results.Redirect($"/s/{id}") : Results.NotFound());
 
@@ -390,14 +396,11 @@ app.MapGet("/Admin/Export", async (HttpContext ctx, ResponsesRepository repo, Au
 await app.RunAsync();
 return 0;
 
-static string ClientKey(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+static string ClientKey(HttpContext ctx) => ClientAddress.Key(ctx.Connection.RemoteIpAddress);
 
 static bool IsStaticAsset(HttpRequest r) =>
     r.Path.StartsWithSegments("/css") || r.Path.StartsWithSegments("/js") || r.Path.StartsWithSegments("/fonts") ||
     r.Path.StartsWithSegments("/img") || r.Path.Equals("/favicon.ico");
-
-static bool IsPasswordChange(HttpRequest r) =>
-    HttpMethods.IsPost(r.Method) && r.Path.StartsWithSegments("/Me/Settings", StringComparison.OrdinalIgnoreCase);
 
 static string? SensitivePolicy(HttpRequest r)
 {
@@ -405,8 +408,10 @@ static string? SensitivePolicy(HttpRequest r)
     var p = r.Path.Value?.TrimEnd('/') ?? "";
     if (p.Equals("/skills", StringComparison.OrdinalIgnoreCase)) return "submit";
     if (p.StartsWith("/Admin/Login", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Admin/TwoFactor", StringComparison.OrdinalIgnoreCase) ||
-        p.StartsWith("/Account/Login", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/TwoFactor", StringComparison.OrdinalIgnoreCase)) return "login";
-    if (p.StartsWith("/Account/Register", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/Forgot", StringComparison.OrdinalIgnoreCase) ||
+        p.StartsWith("/Account/Login", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/TwoFactor", StringComparison.OrdinalIgnoreCase) ||
+        // These also check a password or a code, so a stolen session cannot be used to guess it.
+        p.StartsWith("/Me/Settings", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Admin/Security", StringComparison.OrdinalIgnoreCase)) return "login";
+    if (p.StartsWith("/Account/Register", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/Forgot", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/Account/Reset", StringComparison.OrdinalIgnoreCase) ||
         p.StartsWith("/Account/CheckEmail", StringComparison.OrdinalIgnoreCase) ||
         (p.StartsWith("/s/", StringComparison.OrdinalIgnoreCase) && p.EndsWith("/report", StringComparison.OrdinalIgnoreCase))) return "account";
     if (p.StartsWith("/s/", StringComparison.OrdinalIgnoreCase)) return "respond";

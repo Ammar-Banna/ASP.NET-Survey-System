@@ -260,42 +260,16 @@ public static partial class FormLogic
         return (rows, null);
     }
 
-    /// <summary>Removes control and invisible formatting characters (keeps ZWNJ/ZWJ for Arabic), trims, NFC.</summary>
+    /// <summary>An answer as stored: visible characters only, NFC, trimmed. Null when nothing is left.</summary>
     public static string? CleanText(string? raw, bool allowNewLines)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
-        var sb = new StringBuilder(raw.Length);
-        foreach (var ch in raw.Normalize(NormalizationForm.FormC))
-        {
-            if (ch == '\r') continue;
-            if (ch == '\n') { sb.Append(allowNewLines ? '\n' : ' '); continue; }
-            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (cat is UnicodeCategory.Control or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned) continue;
-            if (cat is UnicodeCategory.Format && ch is not ('\u200C' or '\u200D')) continue; // bidi overrides etc.
-            sb.Append(ch);
-        }
-        var text = sb.ToString().Trim();
-        return text.Length == 0 ? null : text;
+        var text = VisibleText.Clean(allowNewLines ? raw : raw.Replace('\n', ' '), keep: "\n").Trim();
+        return text.Any(ch => ch is not ('\u200C' or '\u200D') && !char.IsWhiteSpace(ch)) ? text : null;
     }
 
-    /// <summary>
-    /// Removes the characters <see cref="CleanText"/> removes, without trimming or touching new lines,
-    /// so text being edited in the builder keeps its shape.
-    /// </summary>
-    public static string? StripInvisible(string? raw)
-    {
-        if (string.IsNullOrEmpty(raw)) return raw;
-        var sb = new StringBuilder(raw.Length);
-        foreach (var ch in raw.Normalize(NormalizationForm.FormC))
-        {
-            if (ch is '\n' or '\t') { sb.Append(ch); continue; }
-            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (cat is UnicodeCategory.Control or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned) continue;
-            if (cat is UnicodeCategory.Format && ch is not ('\u200C' or '\u200D')) continue;
-            sb.Append(ch);
-        }
-        return sb.ToString();
-    }
+    /// <summary>Like <see cref="CleanText"/> without trimming, so text being edited in the builder keeps its shape.</summary>
+    public static string? StripInvisible(string? raw) => string.IsNullOrEmpty(raw) ? raw : VisibleText.Clean(raw, keep: "\n\t");
 
     public static string DigitsToAscii(string s)
     {

@@ -36,6 +36,13 @@ public static class MemberSignIn
             });
     }
 
+    /// <summary>Re-issues the cookie after a profile or security change, keeping "keep me signed in" as the person chose it.</summary>
+    public static async Task RefreshAsync(HttpContext http, Account account)
+    {
+        var current = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await SignInAsync(http, account, remember: current.Properties?.IsPersistent == true);
+    }
+
     private static string PendingCookieName(HttpContext http) =>
         http.RequestServices.GetRequiredService<IOptions<SecurityOptions>>().Value.CookieSecure == "SameAsRequest" ? "m-pending2fa" : "__Host-m-pending2fa";
 

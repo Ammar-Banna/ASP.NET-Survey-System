@@ -208,8 +208,11 @@ public sealed class AdminUserService(Db db, IDataProtectionProvider dataProtecti
     {
         await c.ExecuteAsync("""
             UPDATE dbo.AdminUsers
-               SET FailedAccessCount = FailedAccessCount + 1,
-                   LockoutEndUtc = CASE WHEN FailedAccessCount + 1 >= @max THEN DATEADD(MINUTE, @minutes, SYSUTCDATETIME()) ELSE LockoutEndUtc END
+               SET FailedAccessCount = f.Failures,
+                   LockoutEndUtc = CASE WHEN f.Failures >= @max THEN DATEADD(MINUTE, @minutes, SYSUTCDATETIME()) END
+              FROM dbo.AdminUsers
+             -- An expired lockout starts a new count; otherwise one wrong try per period would keep an account locked for ever.
+             CROSS APPLY (SELECT CASE WHEN LockoutEndUtc <= SYSUTCDATETIME() THEN 1 ELSE FailedAccessCount + 1 END AS Failures) f
              WHERE UserID = @userId
             """, new { userId, max = security.Value.MaxFailedLogins, minutes = security.Value.LockoutMinutes });
     }

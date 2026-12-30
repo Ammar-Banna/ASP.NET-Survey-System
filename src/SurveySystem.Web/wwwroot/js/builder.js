@@ -18,6 +18,7 @@
   const publishedJson = root.dataset.published || "";
   let revision = root.dataset.revision || "";
   let saveTimer = null, saving = null, dirty = false, conflict = false;
+  let refused = false; // the server holds an older copy because the latest edits were not valid
 
   // ---------- helpers ----------
   const h = (tag, attrs = {}, ...children) => {
@@ -83,6 +84,7 @@
     statusEl.dataset.kind = kind || "";
   }
   function changed() {
+    repair();
     dirty = true;
     setStatus("Builder.Status.Unsaved", "pending");
     clearTimeout(saveTimer);
@@ -105,10 +107,12 @@
         });
         if (res.ok) {
           revision = (await res.json()).revision;
+          refused = false;
           showIssues([]);
           setStatus(dirty ? "Builder.Status.Unsaved" : "Builder.Status.Saved", dirty ? "pending" : "ok");
         } else if (res.status === 422) {
           const body = await res.json();
+          refused = true;
           showIssues(body.issues || []);
           setStatus("Builder.Status.Invalid", "error");
         } else if (res.status === 409) {
@@ -135,10 +139,12 @@
   // Publishing and previewing use the server's copy: flush pending edits first.
   const publishForm = document.querySelector("[data-publish-form]");
   publishForm?.addEventListener("submit", async e => {
-    if (!dirty && !saving) return;
+    if (!dirty && !saving && !refused && !conflict) return;
     e.preventDefault();
     await save();
-    if (!dirty && !conflict) publishForm.submit();
+    if (!dirty && !refused && !conflict) { publishForm.submit(); return; }
+    publishForm.dispatchEvent(new Event("busy:reset"));
+    if (!issuesBox.hidden) issuesBox.scrollIntoView({ block: "center" });
   });
   document.querySelector("[data-preview-link]")?.addEventListener("click", async e => {
     if (!dirty && !saving) return;
@@ -346,8 +352,8 @@
         const n = q.options.length;
         const picks = [["", S("Builder.Any")]].concat(Array.from({ length: n }, (_, i) => [i + 1, String(i + 1)]));
         box.append(h("div", { class: "b-row" },
-          selectField(S("Builder.MinPicks"), picks, q.minPicks ?? "", v => { q.minPicks = v ? Number(v) : null; changed(); }),
-          selectField(S("Builder.MaxPicks"), picks, q.maxPicks ?? "", v => { q.maxPicks = v ? Number(v) : null; changed(); })));
+          selectField(S("Builder.MinPicks"), picks, q.minPicks ?? "", v => setPicks(q, "minPicks", v)),
+          selectField(S("Builder.MaxPicks"), picks, q.maxPicks ?? "", v => setPicks(q, "maxPicks", v))));
       }
     }
     const labels = () => h("div", { class: "b-row b-labels" },
@@ -479,6 +485,12 @@
     changed(); render();
     announce(S("Builder.TypeChanged", S("Builder.Type." + old), S("Builder.Type." + type)));
   }
+  function setPicks(q, which, value) {
+    q[which] = value ? Number(value) : null;
+    const asked = JSON.stringify([q.minPicks, q.maxPicks]);
+    changed();
+    if (asked !== JSON.stringify([q.minPicks, q.maxPicks])) render(); // repaired: show what was really kept
+  }
   function moveQuestion(si, qi, dir) {
     const sec = def.sections[si];
     const q = sec.questions[qi];
@@ -517,23 +529,27 @@
     const to = si + dir;
     if (to < 0 || to >= def.sections.length) return;
     [def.sections[si], def.sections[to]] = [def.sections[to], def.sections[si]];
-    cleanBranches();
     changed(); render();
     announce(S(dir < 0 ? "Builder.MovedUp" : "Builder.MovedDown"));
   }
   function deleteSection(si) {
     const removed = def.sections.splice(si, 1)[0];
-    cleanBranches();
     changed(); render();
     undoToast(S("Builder.SectionDeleted"), () => { def.sections.splice(si, 0, removed); changed(); render(); });
   }
-  // Branches may only jump forward; after reordering, drop any that now point backwards or nowhere.
-  function cleanBranches() {
+  // An edit in one place can break a rule in another, where no control would be left to fix it. So after every edit:
+  // branches that now point backwards or nowhere are dropped, and "pick N" limits shrink with the options.
+  function repair() {
     const index = new Map(def.sections.map((s, i) => [s.key, i]));
     def.sections.forEach((s, i) => {
       const ok = t => t === "end" || (index.has(t) && index.get(t) > i);
       if (s.next && !ok(s.next)) s.next = null;
-      s.questions.forEach(q => q.options.forEach(o => { if (o.goto && !ok(o.goto)) o.goto = null; }));
+      s.questions.forEach(q => {
+        q.options.forEach(o => { if (o.goto && !ok(o.goto)) o.goto = null; });
+        const most = q.options.length || null;
+        if (q.maxPicks > most) q.maxPicks = most;
+        if (q.minPicks > (q.maxPicks ?? most)) q.minPicks = q.maxPicks ?? most;
+      });
     });
   }
 

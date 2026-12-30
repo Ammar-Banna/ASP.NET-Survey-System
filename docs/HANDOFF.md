@@ -2,11 +2,12 @@
 
 Where the project stands, for whoever picks it up next. Update it at the end of each piece of work.
 
-## State (2026-12-25)
+## State (2026-12-30)
 - `main` holds the full platform: accounts, survey builder, public answering, results, moderation, the `/demo` tour, Arabic/English.
 - Production: MonsterASP free plan at `PUBLIC_BASE_URL`. HTTPS is active, plain HTTP answers with a 308 redirect, and rate limits see the visitor's own address (no `Security:KnownNetworks` entry was needed).
 - The light production load test ran after HTTPS (5 VUs, 2 minutes, read-only: 278 requests, 0 errors, p95 168 ms).
 - The owner approved showing the public site address in `README.md` (2026-12-25). Other account details stay out of the repository.
+- A full line-by-line review was done on 2026-12-30; its fixes are on `main` and go live with the next deploy.
 
 ## Open items
 | Item | What to do |
@@ -28,3 +29,6 @@ Where the project stands, for whoever picks it up next. Update it at the end of 
 - Turnstile runs only when both `Captcha:SiteKey` and `Captcha:SecretKey` are set; the widget's origin is added to the CSP on the sign-up page only.
 - CI's k6 smoke in the container job sometimes times out on SQL; re-running the failed job passes. Pre-existing, not caused by changes.
 - Kestrel limits in `Program.cs` do not apply under IIS in-process hosting; IIS limits do.
+- Results are read per published version and merged by `QuestionHistory`; question and option keys are the identity, so never reuse a key for something else.
+- The live-results model is cached and shared between requests: build a new view model, never change the cached one.
+- The outbox stops sending when a batch comes close to its lease and hands the rest back, so a second instance cannot send them twice.

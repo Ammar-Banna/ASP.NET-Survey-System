@@ -26,8 +26,8 @@ export const options = {
   },
   thresholds: {
     http_req_failed: ["rate<0.01"],
-    "http_req_duration{name:POST / (submit)}": ["p(95)<1000"],
-    "http_req_duration{name:GET /}": ["p(95)<800"],
+    "http_req_duration{name:POST /skills (submit)}": ["p(95)<1000"],
+    "http_req_duration{name:GET /skills}": ["p(95)<800"],
     "http_req_duration{name:GET /Admin}": ["p(95)<1500"],
   },
   summaryTrendStats: ["avg", "med", "p(90)", "p(95)", "p(99)", "max"],

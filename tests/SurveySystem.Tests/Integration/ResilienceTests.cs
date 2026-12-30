@@ -2,6 +2,7 @@ using System.Net;
 using Dapper;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SurveySystem.Tests.Infrastructure;
 using SurveySystem.Web.Features.Notifications;
@@ -91,17 +92,27 @@ public class OutboxTests(SqlServerFixture sql) : IntegrationBase(sql)
         Assert.Contains(_sender.Sent, m => m.To == "member@example.com");
     }
 
+    private OutboxWorker WorkerWith(int dailyCap, int leaseSeconds) => ActivatorUtilities.CreateInstance<OutboxWorker>(App.Services,
+        Options.Create(new EmailOptions { DailyCap = dailyCap }), Options.Create(new OutboxOptions { LeaseSeconds = leaseSeconds, BatchSize = 10 }));
+
+    [Fact]
+    public async Task Messages_that_cannot_start_within_the_lease_go_back_unsent()
+    {
+        for (var i = 0; i < 4; i++) await SubmitAsync(App.Browser(), email: $"slow{i}@example.com");
+        await WorkerWith(dailyCap: 100, leaseSeconds: 1).RunOnceAsync(default); // shorter than one send may take
+        Assert.Single(_sender.Sent);
+        Assert.Equal(3, await App.ScalarAsync<int>("SELECT COUNT(*) FROM OutboxMessages WHERE Status = 0 AND Attempts = 0 AND LockedUntil IS NULL"));
+    }
+
     [Fact]
     public async Task Two_workers_never_send_the_same_message_twice()
     {
         for (var i = 0; i < 20; i++) await SubmitAsync(App.Browser(), email: $"w{i}@example.com");
-        await App.ScalarAsync<int>("UPDATE OutboxMessages SET Status = 0; SELECT 0"); // ensure pending
-        // cap is 3/day in this class: lift it for this test
-        await using (var c = await App.DbAsync()) { }
-        var w1 = ActivatorUtilities.CreateInstance<OutboxWorker>(App.Services);
-        var w2 = ActivatorUtilities.CreateInstance<OutboxWorker>(App.Services);
+        var w1 = WorkerWith(dailyCap: 100, leaseSeconds: 120);
+        var w2 = WorkerWith(dailyCap: 100, leaseSeconds: 120);
         await Task.WhenAll(w1.RunOnceAsync(default), w2.RunOnceAsync(default));
         var ids = _sender.Sent.Select(s => s.MessageId).ToList();
+        Assert.Equal(20, ids.Count);
         Assert.Equal(ids.Count, ids.Distinct().Count());
     }
 }

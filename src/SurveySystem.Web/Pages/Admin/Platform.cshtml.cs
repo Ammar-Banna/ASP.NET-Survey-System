@@ -11,6 +11,7 @@ public class PlatformModel(PlatformAdmin admin, AuditLog audit, StorageGuard sto
 {
     public PlatformStats Stats { get; private set; } = null!;
     public IReadOnlyList<ReportRow> Reports { get; private set; } = [];
+    public IReadOnlyList<SuspendedRow> Suspended { get; private set; } = [];
     public IReadOnlyList<AccountRow> Accounts { get; private set; } = [];
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
     public StorageStatus Storage { get; private set; } = StorageStatus.Unlimited;
@@ -21,6 +22,7 @@ public class PlatformModel(PlatformAdmin admin, AuditLog audit, StorageGuard sto
         Stats = await admin.StatsAsync(ct);
         Storage = await storage.GetAsync(ct);
         Reports = await admin.OpenReportsAsync(ct);
+        Suspended = await admin.SuspendedAsync(ct);
         Accounts = await admin.FindAccountsAsync(Q, ct);
     }
 

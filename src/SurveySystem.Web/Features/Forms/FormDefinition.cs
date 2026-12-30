@@ -80,6 +80,15 @@ public sealed class FormQuestion
     [JsonPropertyName("points")] public int Points { get; set; } = 1;
     [JsonPropertyName("explanation")] public LocalizedText? Explanation { get; set; }
 
+    /// <summary>The same question with other options and rows; the original stays as it is.</summary>
+    public FormQuestion With(List<FormOption> options, List<FormOption> rows)
+    {
+        var copy = (FormQuestion)MemberwiseClone();
+        copy.Options = options;
+        copy.Rows = rows;
+        return copy;
+    }
+
     public bool Answerable => Type != QuestionTypes.Statement;
 
     // Ranges with the defaults the respondent page and validator share.

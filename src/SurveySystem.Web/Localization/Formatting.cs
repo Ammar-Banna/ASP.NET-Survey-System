@@ -18,8 +18,8 @@ public static class Formatting
         return abs switch
         {
             < 1_000 => n.ToString("N0", CultureInfo.InvariantCulture),
-            < 1_000_000 => F(n / 1_000d, "K"),
-            < 1_000_000_000 => F(n / 1_000_000d, "M"),
+            < 999_500 => F(n / 1_000d, "K"),
+            < 999_500_000 => F(n / 1_000_000d, "M"),
             _ => F(n / 1_000_000_000d, "B"),
         };
     }

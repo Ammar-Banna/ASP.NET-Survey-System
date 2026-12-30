@@ -1,6 +1,7 @@
-using Microsoft.AspNetCore.DataProtection;
+using System.Diagnostics;
 using System.Text.Json;
 using Dapper;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.CircuitBreaker;
@@ -26,12 +27,14 @@ public sealed class OutboxWorker(
     IOptions<EmailOptions> emailOptions,
     IOptions<SurveyOptions> surveyOptions,
     AppMetrics metrics,
-    Microsoft.AspNetCore.DataProtection.IDataProtectionProvider dataProtection,
+    IDataProtectionProvider dataProtection,
     ILogger<OutboxWorker> logger) : BackgroundService
 {
-    private readonly Microsoft.AspNetCore.DataProtection.IDataProtector accountLinks = dataProtection.CreateProtector("SurveySystem.Account.MailLink.v1");
+    private readonly IDataProtector _accountLinks = dataProtection.CreateProtector("SurveySystem.Account.MailLink.v1");
     private readonly CircuitBreakerStateProvider _breakerState = new();
     private ResiliencePipeline? _pipeline;
+
+    private int SendTimeoutSeconds => emailOptions.Value.Smtp.TimeoutSeconds + 5;
 
     private ResiliencePipeline Pipeline => _pipeline ??= new ResiliencePipelineBuilder()
         .AddCircuitBreaker(new CircuitBreakerStrategyOptions
@@ -44,7 +47,7 @@ public sealed class OutboxWorker(
             OnOpened = _ => { logger.LogWarning("E-mail circuit opened: pausing deliveries for 60s"); return default; },
             OnClosed = _ => { logger.LogInformation("E-mail circuit closed"); return default; },
         })
-        .AddTimeout(TimeSpan.FromSeconds(emailOptions.Value.Smtp.TimeoutSeconds + 5))
+        .AddTimeout(TimeSpan.FromSeconds(SendTimeoutSeconds))
         .Build();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -110,8 +113,19 @@ public sealed class OutboxWorker(
             OUTPUT inserted.MessageID, inserted.MessageType, inserted.Payload, inserted.Attempts, inserted.DedupKey;
             """, new { batch, lease = o.LeaseSeconds })).ToList();
 
+        // Another instance may pick up a message once its lease ends. So a slow mail server must not keep us sending that long:
+        // whatever cannot start in time goes back untouched.
+        var startBefore = o.LeaseSeconds - SendTimeoutSeconds;
+        var elapsed = Stopwatch.StartNew();
         foreach (var message in claimed)
         {
+            if (message != claimed[0] && elapsed.Elapsed.TotalSeconds > startBefore)
+            {
+                await connection.ExecuteAsync(
+                    "UPDATE dbo.OutboxMessages SET LockedUntil = NULL, Attempts = Attempts - 1 WHERE MessageID IN @ids AND Status = 0",
+                    new { ids = claimed.SkipWhile(m => m != message).Select(m => m.MessageID).ToArray() });
+                break;
+            }
             try
             {
                 var email = Compose(message);
@@ -166,9 +180,9 @@ public sealed class OutboxWorker(
                 _ => ("Email.Reset.Subject", "Email.Reset.Body", "Email.Reset.Footer"),
             };
             // The link was encrypted when queued; only the app (not a database reader) can turn it back into a usable URL.
-            var link = baseUrl + accountLinks.Unprotect(account.ProtectedLink);
+            var link = baseUrl + _accountLinks.Unprotect(account.ProtectedLink);
             var text = string.Join("\n\n",
-                loc.Get(ac, "Email.Hello").Replace("{0}", account.Name, StringComparison.Ordinal),
+                account.Name.Length == 0 ? loc.Get(ac, "Email.Greeting") : loc.Get(ac, "Email.Hello").Replace("{0}", account.Name, StringComparison.Ordinal),
                 loc.Get(ac, bodyKey),
                 link,
                 loc.Get(ac, footerKey),
@@ -189,7 +203,8 @@ public sealed class OutboxWorker(
         var payload = JsonSerializer.Deserialize<ConfirmationEmail>(message.Payload)!;
         var c = payload.Culture == "ar" ? "ar" : "en";
         var body = string.Join("\n\n",
-            loc.Get(c, "Email.Greeting").Replace("{0}", payload.Name, StringComparison.Ordinal),
+            // No name: anyone can type any address, and their text must not reach a stranger's inbox.
+            loc.Get(c, "Email.Greeting"),
             loc.Get(c, "Email.Body"),
             loc.Get(c, "Email.WhyReceived"),
             loc.Get(c, "Email.Privacy").Replace("{0}", baseUrl + "/Privacy", StringComparison.Ordinal),

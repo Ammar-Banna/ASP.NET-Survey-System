@@ -4,7 +4,7 @@ using SurveySystem.Web.Localization;
 
 namespace SurveySystem.Web.Pages.Me.Surveys;
 
-public class ResponsesModel(SurveyStore store, ResultsService results) : SurveyPageModel(store)
+public class ResponsesModel(SurveyStore store, ResponseReader responses) : SurveyPageModel(store)
 {
     public const int PageSize = 20;
     public List<ResponseView> Items { get; private set; } = [];
@@ -16,7 +16,7 @@ public class ResponsesModel(SurveyStore store, ResultsService results) : SurveyP
     {
         if (!await LoadAsync(id, ct)) return NotFound();
         PageNumber = Math.Clamp(p < 1 ? 1 : p, 1, 10_000);
-        (Items, Total) = await results.ResponsesAsync(Survey, Loc.CurrentCulture, PageNumber, PageSize, ct);
+        (Items, Total) = await responses.ResponsesAsync(Survey, Loc.CurrentCulture, PageNumber, PageSize, ct);
         return Page();
     }
 

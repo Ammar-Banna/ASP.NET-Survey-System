@@ -148,7 +148,15 @@
     btn.classList.add("is-busy");
     btn.setAttribute("aria-busy", "true");
     const label = $(".btn-label", btn);
-    if (label && btn.dataset.busyText) label.textContent = btn.dataset.busyText;
+    if (!label || !btn.dataset.busyText) return;
+    btn.dataset.idleText = label.textContent;
+    label.textContent = btn.dataset.busyText;
+  }
+  function idle(btn) {
+    btn.classList.remove("is-busy", "is-holding");
+    btn.removeAttribute("aria-busy");
+    const label = $(".btn-label", btn);
+    if (label && btn.dataset.idleText) label.textContent = btn.dataset.idleText;
   }
   $$("form[data-busy-form]").forEach(f => {
     let sent = false;
@@ -157,8 +165,15 @@
       sent = true;
       busy(e.submitter || $("button[type=submit]", f));
     });
+    // Sent by a script that took over the submit and did not send the form after all.
+    f.addEventListener("busy:reset", () => { sent = false; $$("button", f).forEach(idle); });
   });
-  addEventListener("pageshow", e => { if (e.persisted) $$(".is-busy").forEach(b => b.classList.remove("is-busy")); });
+  // "Back" can bring the page back exactly as it was left: with its buttons still busy.
+  addEventListener("pageshow", e => {
+    if (!e.persisted) return;
+    $$("form[data-busy-form]").forEach(f => f.dispatchEvent(new Event("busy:reset")));
+    $$(".is-busy").forEach(idle);
+  });
 
   // ---------- show/hide password ----------
   $$("[data-toggle-password]").forEach(btn => btn.addEventListener("click", () => {
@@ -188,23 +203,40 @@
   $$("[data-hold-to-confirm]").forEach(btn => {
     const ms = Number(btn.dataset.holdToConfirm) || 1200;
     btn.style.setProperty("--hold", ms + "ms");
-    let timer = null, done = false;
+    let timer = null, done = false, askedAt = 0;
+    const confirmed = () => { done = true; busy(btn); btn.form.requestSubmit ? btn.form.requestSubmit() : btn.form.submit(); };
     const start = e => {
       if (done || (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") || (e.type === "keydown" && e.repeat)) return;
       e.preventDefault();
       btn.classList.add("is-holding");
-      timer = setTimeout(() => { done = true; busy(btn); btn.form.requestSubmit ? btn.form.requestSubmit() : btn.form.submit(); }, ms);
+      timer = setTimeout(confirmed, ms);
     };
     const cancel = () => { if (done) return; clearTimeout(timer); btn.classList.remove("is-holding"); };
     btn.addEventListener("pointerdown", start);
     btn.addEventListener("keydown", start);
     ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"].forEach(t => btn.addEventListener(t, cancel));
-    btn.addEventListener("click", e => { if (!done) e.preventDefault(); }); // a quick click alone never deletes
+    // Screen readers and quick taps send a plain click. One never deletes: it asks, and a second one (not a double click) confirms.
+    const label = $("span:not(.hold-fill)", btn), usual = label.textContent;
+    label.setAttribute("aria-live", "assertive");
+    btn.addEventListener("click", e => {
+      if (done) return;
+      e.preventDefault();
+      if (askedAt && e.timeStamp - askedAt > 600) { confirmed(); return; }
+      if (askedAt) return;
+      askedAt = e.timeStamp;
+      label.textContent = document.body.dataset.confirmAgain;
+      setTimeout(() => { askedAt = 0; if (!done) label.textContent = usual; }, 6000);
+    });
+    addEventListener("pageshow", e => { if (e.persisted) { done = false; idle(btn); } });
     btn.addEventListener("contextmenu", e => e.preventDefault());
   });
 
   // ---------- times: the server stores UTC, the browser shows and sends local time ----------
-  $$("[data-tz-offset]").forEach(i => (i.value = String(new Date().getTimezoneOffset())));
+  $$("[data-tz-offset]").forEach(i => i.form.addEventListener("submit", () => {
+    // The offset on the chosen day, not today's: summer time may start or end in between.
+    const chosen = new Date($("input[type=datetime-local]", i.form).value);
+    i.value = String((Number.isNaN(chosen.getTime()) ? new Date() : chosen).getTimezoneOffset());
+  }));
   $$("input[data-utc]").forEach(i => {
     const d = new Date(i.dataset.utc);
     if (Number.isNaN(d.getTime())) return;

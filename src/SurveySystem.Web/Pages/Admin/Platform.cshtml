@@ -59,6 +59,29 @@
     }
 </section>
 
+@if (Model.Suspended.Count > 0)
+{
+    <section class="card" aria-labelledby="sus-title">
+        <h2 id="sus-title" class="section-title"><partial name="_Icon" model="@("lock")" />@L["Platform.SuspendedTitle"]</h2>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th scope="col">@L["Platform.Survey"]</th><th scope="col">@L["Platform.Owner"]</th><th scope="col">@L["Platform.SuspendedOn"]</th><th scope="col"><span class="visually-hidden">@L["Audit.Action"]</span></th></tr></thead>
+                <tbody>
+                    @foreach (var x in Model.Suspended)
+                    {
+                        <tr>
+                            <td>@x.Title</td>
+                            <td dir="ltr">@x.OwnerEmail @if (x.OwnerDisabled) { <span class="badge badge-danger">@L["Platform.Disabled"]</span> }</td>
+                            <td class="tabular">@Formatting.Date(x.UpdatedAt)</td>
+                            <td><form method="post" asp-page-handler="Suspend" asp-route-q="@Model.Q" class="inline-form"><input type="hidden" name="surveyId" value="@x.SurveyID" /><input type="hidden" name="suspend" value="false" /><button type="submit" class="btn btn-secondary btn-sm">@L["Platform.Restore"]</button></form></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
 <section class="card" aria-labelledby="acc-title">
     <div class="split-row">
         <h2 id="acc-title" class="section-title"><partial name="_Icon" model="@("users")" />@L["Platform.AccountsTitle"]</h2>
